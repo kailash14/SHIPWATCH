@@ -1,0 +1,126 @@
+// YOLOX (Apache-2.0) on ONNX Runtime Web. Everything runs on this device.
+import * as ort from './vendor/ort.webgpu.min.mjs';
+
+const BOAT = 8; // "boat" in the COCO label list, which covers ships of every size
+export const MODELS = {
+  medium: { size: 640, bytes: 101259744, files: [0, 1, 2, 3, 4].map((i) => `models/yolox_m.${i}.bin`) },
+  small: { size: 640, bytes: 35858002, files: ['models/yolox_s.0.bin', 'models/yolox_s.1.bin'] },
+  tiny: { size: 416, bytes: 20219662, files: ['models/yolox_tiny.0.bin'] },
+};
+ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
+ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+ort.env.logLevel = 'error';
+
+// Give up with a clear message rather than hang.
+export function within(seconds, promise, message) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error(message), { late: true })), seconds * 1000); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+async function download(files, progress) {
+  const parts = [];
+  let got = 0;
+  for (const f of files) {
+    const res = await fetch(new URL(f, import.meta.url));
+    if (!res.ok) throw new Error(`Model file ${f} is missing`);
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await within(30, reader.read(), 'The model download stalled for 30 seconds.');
+      if (done) break;
+      parts.push(value); got += value.length; progress(got);
+    }
+  }
+  const all = new Uint8Array(got);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.length; }
+  return all;
+}
+
+export class ShipDetector {
+  static async load(name, progress = () => {}, processorOnly = false) {
+    const bytes = await download(MODELS[name].files, progress);
+    let err;
+    for (const ep of navigator.gpu && !processorOnly ? ['webgpu', 'wasm'] : ['wasm']) {
+      try {
+        const d = new ShipDetector();
+        d.session = await within(90, ort.InferenceSession.create(bytes, { executionProviders: [ep] }), 'The model took over 90 seconds to start.');
+        d.size = MODELS[name].size;
+        d.device = ep === 'webgpu' ? 'graphics chip' : 'processor';
+        d.setup();
+        await within(60, d.run(d.canvas, 0, 0, d.size, d.size, 0.9), 'The first check took over 60 seconds.'); // proves the device can run it
+        return d;
+      } catch (e) { err = e; }
+    }
+    throw err;
+  }
+
+  setup() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = this.canvas.height = this.size;
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+    this.cells = [];
+    for (const s of [8, 16, 32])
+      for (let y = 0; y < this.size / s; y++) for (let x = 0; x < this.size / s; x++) this.cells.push([x, y, s]);
+  }
+
+  // tilt: turn the picture by this many degrees first, then turn the answers back
+  async run(src, sx, sy, sw, sh, min, tilt = 0) {
+    const a = (tilt * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a), ac = Math.abs(cos), as = Math.abs(sin);
+    const tw = sw * ac + sh * as, th = sw * as + sh * ac;
+    const n = this.size, r = Math.min(n / tw, n / th), c = this.ctx;
+    if (src !== this.canvas) {
+      c.fillStyle = 'rgb(114,114,114)'; c.fillRect(0, 0, n, n);
+      c.imageSmoothingQuality = 'high';
+      c.setTransform(r * cos, r * sin, -r * sin, r * cos, (tw * r) / 2, (th * r) / 2);
+      c.drawImage(src, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+      c.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    const px = c.getImageData(0, 0, n, n).data, N = n * n, data = new Float32Array(3 * N);
+    for (let i = 0, j = 0; i < N; i++, j += 4) { data[i] = px[j + 2]; data[i + N] = px[j + 1]; data[i + 2 * N] = px[j]; }
+    const input = new ort.Tensor('float32', data, [1, 3, n, n]);
+    const result = await this.session.run({ [this.session.inputNames[0]]: input });
+    const out = result[this.session.outputNames[0]], v = out.data, boxes = [];
+    for (let i = 0, o = 0; i < this.cells.length; i++, o += 85) {
+      const score = v[o + 4] * v[o + 5 + BOAT];
+      if (score < min) continue;
+      let best = true; // a bus that looks 40% like a boat is still a bus
+      for (let k = 5; k < 85; k++) if (v[o + k] > v[o + 5 + BOAT]) { best = false; break; }
+      if (!best) continue;
+      const [gx, gy, s] = this.cells[i];
+      const bw = (Math.exp(v[o + 2]) * s) / r, bh = (Math.exp(v[o + 3]) * s) / r;
+      const dx = ((v[o] + gx) * s) / r - tw / 2, dy = ((v[o + 1] + gy) * s) / r - th / 2;
+      const w = bw * ac + bh * as, h = bw * as + bh * ac;
+      boxes.push({ x: dx * cos + dy * sin + sw / 2 - w / 2 + sx, y: dy * cos - dx * sin + sh / 2 - h / 2 + sy, w, h, score });
+    }
+    input.dispose(); out.dispose();
+    return boxes;
+  }
+
+  // far: also look through six zoomed-in windows, which finds smaller ships but is about 7x slower
+  // tilted: also try the picture turned 20 degrees each way, about 3x slower
+  async detect(src, W, H, min, { far = false, tilted = false } = {}) {
+    let all = await this.run(src, 0, 0, W, H, min);
+    if (tilted) for (const t of [20, -20]) all = all.concat(await this.run(src, 0, 0, W, H, min, t));
+    if (far) {
+      const w = W * 0.4, h = H * 0.6;
+      for (const y of [0, H - h]) for (const x of [0, W * 0.3, W - w]) all = all.concat(await this.run(src, x, y, w, h, min));
+    }
+    for (const b of all) {
+      const x2 = Math.min(W, b.x + b.w), y2 = Math.min(H, b.y + b.h);
+      b.x = Math.max(0, b.x); b.y = Math.max(0, b.y); b.w = x2 - b.x; b.h = y2 - b.y;
+    }
+    all = all.filter((b) => b.w > 1 && b.h > 1).sort((a, b) => b.score - a.score);
+    const keep = [];
+    for (const b of all) {
+      const same = keep.some((k) => {
+        const w = Math.min(k.x + k.w, b.x + b.w) - Math.max(k.x, b.x), h = Math.min(k.y + k.h, b.y + b.h) - Math.max(k.y, b.y);
+        if (w <= 0 || h <= 0) return false;
+        const both = w * h;
+        return both / (k.w * k.h + b.w * b.h - both) > 0.45 || ((far || tilted) && both / Math.min(k.w * k.h, b.w * b.h) > 0.7);
+      });
+      if (!same) keep.push(b);
+    }
+    return keep;
+  }
+}

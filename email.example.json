@@ -1,0 +1,9 @@
+{
+  "server": "smtp.example.com", "port": 587, "tls": true,
+  "user": "alerts@example.com", "password": "app-password-here", "from": "alerts@example.com",
+  "levels": {
+    "1": ["operator@example.com"],
+    "2": ["operator@example.com", "supervisor@example.com"],
+    "3": ["supervisor@example.com", "senior1@example.com", "senior2@example.com"]
+  }
+}

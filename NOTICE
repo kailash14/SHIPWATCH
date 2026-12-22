@@ -1,0 +1,7 @@
+Shipwatch application code: owned by its authors. All rights reserved.
+
+Third-party parts, used under their own licences:
+- YOLOX and its pretrained weights, Copyright Megvii Inc., Apache License 2.0 (licenses/Apache-2.0.txt).
+  https://github.com/Megvii-BaseDetection/YOLOX - weights split into parts, otherwise unchanged.
+- ONNX Runtime Web, Copyright Microsoft Corporation, MIT License. https://github.com/microsoft/onnxruntime
+- Capacitor, Copyright Drifty Co., MIT License. https://github.com/ionic-team/capacitor
