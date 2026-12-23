@@ -5,3 +5,6 @@ Third-party parts, used under their own licences:
   https://github.com/Megvii-BaseDetection/YOLOX - weights split into parts, otherwise unchanged.
 - ONNX Runtime Web, Copyright Microsoft Corporation, MIT License. https://github.com/microsoft/onnxruntime
 - Capacitor, Copyright Drifty Co., MIT License. https://github.com/ionic-team/capacitor
+- EfficientNet-B0 weights from timm (PyTorch Image Models), Copyright Ross Wightman, Apache License 2.0.
+  https://github.com/huggingface/pytorch-image-models - trained on ImageNet; scores folded into ship and boat.
+- Spoken recordings in web/voice were made with eSpeak NG. The program itself is not included.

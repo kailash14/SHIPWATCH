@@ -38,8 +38,9 @@ class ShipDetector:
         canvas[:small.shape[0], :small.shape[1]] = small
         out = self.sess.run(None, {self.name: canvas.transpose(2, 0, 1)[None].astype(np.float32)})[0][0]
         cls = out[:, 5:].argmax(1)
+        ship = BOAT if out.shape[1] > 6 else 0  # our own models know only one thing: ships
         score = out[:, 4] * out[np.arange(len(out)), 5 + cls]
-        keep = (cls == BOAT) & (score >= floor)
+        keep = (cls == ship) & (score >= floor)
         o, g, s = out[keep], self.grid[keep], self.stride[keep]
         xy, wh = (o[:, :2] + g) * s / r, np.exp(o[:, 2:4]) * s / r
         return np.concatenate((xy - wh / 2, wh), 1), score[keep]
@@ -54,8 +55,11 @@ class ShipDetector:
             for y in (0, H - th):
                 for x in (0, int(W * 0.3), W - tw):
                     b, s = self._run(img[y:y + th, x:x + tw], threshold)
-                    boxes.append(b + np.array([x, y, 0, 0]))
-                    scores.append(s)
+                    e = W * 0.004  # half a ship at a window's edge is seen whole in the next window
+                    whole = ~(((x > 0) & (b[:, 0] < e)) | ((x + tw < W - 1) & (b[:, 0] + b[:, 2] > tw - e))
+                              | ((y > 0) & (b[:, 1] < e)) | ((y + th < H - 1) & (b[:, 1] + b[:, 3] > th - e)))
+                    boxes.append(b[whole] + np.array([x, y, 0, 0]))
+                    scores.append(s[whole])
         boxes, scores = np.concatenate(boxes), np.concatenate(scores)
         if not len(boxes):
             return []

@@ -42,3 +42,16 @@ test('a ship that leaves and returns alerts again', () => {
 test('a slow device, one look every 5 seconds, still alerts', () => {
   assert.equal(play(new Tracker(), Array(5).fill([box(50)]), 5).length, 1);
 });
+test('boats that move far between looks keep one identity', () => {
+  const a = play(new Tracker(), Array.from({ length: 12 }, (_, i) => [box(50, 60 + i * 55), box(50, 80 + i * 55 + 300)]), 0.33);
+  assert.equal(new Set(a.map((x) => x.id)).size, 2);
+});
+test('ship needs clear proof, otherwise it is a boat', () => {
+  assert.equal(Tracker.name(0.9, 0.05), 'Ship');
+  assert.equal(Tracker.name(0.02, 0.001), 'Boat');
+  assert.equal(Tracker.name(0.5, 0.3), 'Boat');
+});
+test('escalation can be turned off', () => {
+  const t = new Tracker({ ackSec: 0 }); play(t, Array(8).fill([box(50)]));
+  assert.equal(t.escalate(9999).length, 0);
+});
