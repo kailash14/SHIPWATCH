@@ -30,11 +30,13 @@
   <label>Level 2 at % of width<input id="nearPct" type="number" min="1" max="100" value="25"></label><label>Level 3 at % of width<input id="veryNearPct" type="number" min="1" max="100" value="50"></label></div>
   <label class="tick"><input id="hold" type="checkbox"> Stop the video when a ship is found</label>
   <label class="tick"><input id="far" type="checkbox"> Look for small, distant ships (slower)</label>
+  <label class="tick"><input id="turned" type="checkbox"> Look sideways too, for drone views (2x slower)</label>
+  <label class="tick"><input id="faint" type="checkbox" checked> Keep checking faint ones, and alert if they stay 4 seconds</label>
   <label class="tick"><input id="tilted" type="checkbox"> Check tilted video too (slower, photos always do this)</label>
-  <label class="tick"><input id="voice" type="checkbox" checked> Say “Ship detected” or “Boat detected”</label>
+  <label class="tick"><input id="voice" type="checkbox" checked> Say “Ship detected”, “Boat detected”, or “Vessel detected” when unsure</label>
   <label class="tick"><input id="sound" type="checkbox"> Siren as well</label>
   <button id="try">Test the voice</button>
-  <div class="set"><label for="model">Model</label><select id="model"><option value="medium">Best, for laptops</option><option value="small">Balanced</option><option value="tiny">Fast, for phones</option></select></div>
+  <div class="set"><label for="model">Model</label><select id="model"><option value="medium">Best, for laptops</option><option value="drone">Drone, on trial</option><option value="small">Balanced</option><option value="tiny">Fast, for phones</option></select></div>
   <details><summary>Who gets the email</summary>
     <label>Level 1, operator<input id="mail1" type="email" multiple placeholder="operator@example.com"></label>
     <label>Level 2, supervisor<input id="mail2" type="email" multiple placeholder="supervisor@example.com"></label>

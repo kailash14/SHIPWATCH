@@ -45,29 +45,55 @@ class ShipDetector:
         xy, wh = (o[:, :2] + g) * s / r, np.exp(o[:, 2:4]) * s / r
         return np.concatenate((xy - wh / 2, wh), 1), score[keep]
 
-    def detect(self, img, threshold=0.4, far=False):
-        """Return [{x, y, w, h, score}] in pixels. far=True also scans zoomed-in tiles."""
+    def _zoomed(self, img, threshold):
         H, W = img.shape[:2]
-        boxes, scores = self._run(img, threshold)
-        boxes, scores = [boxes], [scores]
-        if far:
-            tw, th = int(W * 0.4), int(H * 0.6)
-            for y in (0, H - th):
-                for x in (0, int(W * 0.3), W - tw):
-                    b, s = self._run(img[y:y + th, x:x + tw], threshold)
-                    e = W * 0.004  # half a ship at a window's edge is seen whole in the next window
-                    whole = ~(((x > 0) & (b[:, 0] < e)) | ((x + tw < W - 1) & (b[:, 0] + b[:, 2] > tw - e))
-                              | ((y > 0) & (b[:, 1] < e)) | ((y + th < H - 1) & (b[:, 1] + b[:, 3] > th - e)))
-                    boxes.append(b[whole] + np.array([x, y, 0, 0]))
-                    scores.append(s[whole])
-        boxes, scores = np.concatenate(boxes), np.concatenate(scores)
-        if not len(boxes):
-            return []
-        found = []
-        for i in np.array(cv2.dnn.NMSBoxes(boxes.tolist(), scores.tolist(), threshold, 0.45)).ravel():
-            x, y, w, h = boxes[i]
-            x2, y2 = min(W, x + w), min(H, y + h)
-            x, y = max(0, x), max(0, y)
-            if x2 - x >= 2 and y2 - y >= 2:
-                found.append(dict(x=float(x), y=float(y), w=float(x2 - x), h=float(y2 - y), score=float(scores[i])))
-        return sorted(found, key=lambda d: -d["score"])
+        boxes, scores = [np.zeros((0, 4))], [np.zeros(0)]
+        tw, th = int(W * 0.4), int(H * 0.6)
+        for y in (0, H - th):
+            for x in (0, int(W * 0.3), W - tw):
+                b, s = self._run(img[y:y + th, x:x + tw], threshold)
+                e = W * 0.004  # half a ship at a window's edge is seen whole in the next window
+                whole = ~(((x > 0) & (b[:, 0] < e)) | ((x + tw < W - 1) & (b[:, 0] + b[:, 2] > tw - e))
+                          | ((y > 0) & (b[:, 1] < e)) | ((y + th < H - 1) & (b[:, 1] + b[:, 3] > th - e)))
+                boxes.append(b[whole] + np.array([x, y, 0, 0]))
+                scores.append(s[whole])
+        return np.concatenate(boxes), np.concatenate(scores)
+
+    def passes(self, img, threshold=0.4, far=False, turned=False):
+        """The boxes of the whole-picture look, and those of the zoomed and turned looks."""
+        H, W = img.shape[:2]
+        whole = self._run(img, threshold)
+        extra = [self._zoomed(img, threshold)] if far else []
+        if turned:  # a quarter turn clockwise, then the boxes are turned back
+            side = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+            for b, s in [self._run(side, threshold)] + ([self._zoomed(side, threshold)] if far else []):
+                extra.append((np.stack((b[:, 1], H - b[:, 0] - b[:, 2], b[:, 3], b[:, 2]), 1), s))
+        tidy = []
+        for b, s in (whole, [np.concatenate(v) for v in zip(*extra)] if extra else (np.zeros((0, 4)), np.zeros(0))):
+            xy, end = np.maximum(b[:, :2], 0), np.minimum(b[:, :2] + b[:, 2:], [W, H])
+            rows = [(float(p), float(x), float(y), float(u - x), float(v - y)) for p, (x, y), (u, v) in zip(s, xy, end)]
+            tidy.append(sorted((r for r in rows if r[3] > 1 and r[4] > 1), reverse=True))
+        return tidy
+
+    @staticmethod
+    def merge(whole, extra, sure=0.0):
+        """Whole-picture ships always stay, even a big one behind a small one. The other looks only add new ones."""
+        keep = []
+        clear, faint = [[r for r in v if r[0] >= sure] for v in (whole, extra)], [r for r in whole + extra if r[0] < sure]
+        for rows, strict in ((clear[0], False), (clear[1], True), (faint, True)):  # faint ones last, so they never hide a clear one
+            for p, x, y, w, h in rows:
+                for _, a, b, c, d in keep:
+                    both = max(0, min(x + w, a + c) - max(x, a)) * max(0, min(y + h, b + d) - max(y, b))
+                    if both > 0.45 * (w * h + c * d - both) or (strict and both > 0.7 * min(w * h, c * d)):
+                        break
+                else:
+                    keep.append((p, x, y, w, h))
+        return [dict(x=x, y=y, w=w, h=h, score=p, **({"faint": True} if p < sure else {})) for p, x, y, w, h in sorted(keep, reverse=True)]
+
+    def detect(self, img, threshold=0.4, far=False, turned=False):
+        """Return [{x, y, w, h, score}] in pixels.
+
+        far: also scan six zoomed-in windows. turned: also look with the picture on its side,
+        because from a drone a boat can point straight up or down the picture.
+        """
+        return self.merge(*self.passes(img, threshold, far, turned))

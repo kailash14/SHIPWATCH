@@ -4,6 +4,7 @@ import * as ort from './vendor/ort.webgpu.min.mjs';
 const BOAT = 8; // "boat" in the COCO label list, which covers ships of every size
 export const MODELS = {
   medium: { size: 640, bytes: 101259744, files: [0, 1, 2, 3, 4].map((i) => `models/yolox_m.${i}.bin`) },
+  drone: { size: 640, bytes: 50654532, files: [0, 1, 2].map((i) => `models/drone.${i}.bin`) }, // half yolox_m, half our own training; stored in 16 bits
   small: { size: 640, bytes: 35858002, files: ['models/yolox_s.0.bin', 'models/yolox_s.1.bin'] },
   tiny: { size: 416, bytes: 20219662, files: ['models/yolox_tiny.0.bin'] },
 };
@@ -120,32 +121,43 @@ export class ShipDetector {
 
   // far: also look through six zoomed-in windows, which finds smaller ships but is about 7x slower
   // tilted: also try the picture turned 20 degrees each way, about 3x slower
-  async detect(src, W, H, min, { far = false, tilted = false } = {}) {
-    let all = await this.run(src, 0, 0, W, H, min);
-    if (tilted) for (const t of [20, -20]) { await breathe(); all = all.concat(await this.run(src, 0, 0, W, H, min, t)); }
-    if (far) {
+  // turned: also look with the picture on its side, about 2x slower. From a drone a boat can point straight up the picture
+  // faint: also return boxes down to this lower score, marked faint, so the tracker can check them again and again
+  async detect(src, W, H, sure, { far = false, tilted = false, turned = false, faint = 0 } = {}) {
+    const min = faint ? Math.min(faint, sure) : sure, whole = await this.run(src, 0, 0, W, H, min);
+    let extra = [];
+    for (const turn of turned ? [0, 90] : [0]) {
+      if (turn) { await breathe(); extra = extra.concat(await this.run(src, 0, 0, W, H, min, turn)); }
+      if (!far) continue;
       const w = W * 0.4, h = H * 0.6;
       for (const y of [0, H - h]) for (const x of [0, W * 0.3, W - w]) {
         await breathe();
         const e = W * 0.004, cut = (b) => (x > 0 && b.x < x + e) || (x + w < W - 1 && b.x + b.w > x + w - e) || (y > 0 && b.y < y + e) || (y + h < H - 1 && b.y + b.h > y + h - e);
-        all = all.concat((await this.run(src, x, y, w, h, min)).filter((b) => !cut(b))); // half a ship at a window's edge is seen whole in the next window
+        extra = extra.concat((await this.run(src, x, y, w, h, min, turn)).filter((b) => !cut(b))); // half a ship at a window's edge is seen whole in the next window
       }
     }
-    for (const b of all) {
-      const x2 = Math.min(W, b.x + b.w), y2 = Math.min(H, b.y + b.h);
-      b.x = Math.max(0, b.x); b.y = Math.max(0, b.y); b.w = x2 - b.x; b.h = y2 - b.y;
-    }
-    all = all.filter((b) => b.w > 1 && b.h > 1).sort((a, b) => b.score - a.score);
-    const keep = [];
-    for (const b of all) {
-      const same = keep.some((k) => {
-        const w = Math.min(k.x + k.w, b.x + b.w) - Math.max(k.x, b.x), h = Math.min(k.y + k.h, b.y + b.h) - Math.max(k.y, b.y);
-        if (w <= 0 || h <= 0) return false;
-        const both = w * h;
-        return both / (k.w * k.h + b.w * b.h - both) > 0.45 || ((far || tilted) && both / Math.min(k.w * k.h, b.w * b.h) > 0.7);
-      });
-      if (!same) keep.push(b);
-    }
-    return keep;
+    if (tilted) for (const t of [20, -20]) { await breathe(); extra = extra.concat(await this.run(src, 0, 0, W, H, min, t)); }
+    const tidy = (list) => {
+      for (const b of list) {
+        const x2 = Math.min(W, b.x + b.w), y2 = Math.min(H, b.y + b.h);
+        b.x = Math.max(0, b.x); b.y = Math.max(0, b.y); b.w = x2 - b.x; b.h = y2 - b.y;
+      }
+      return list.filter((b) => b.w > 1 && b.h > 1).sort((p, q) => q.score - p.score);
+    };
+    return merge(tidy(whole), tidy(extra), sure);
   }
+}
+
+// Every ship the whole-picture look found stays, even a big one behind a small one.
+// The zoomed and turned looks only add ships that are not already boxed.
+export function merge(whole, extra, sure = 0) {
+  const keep = [];
+  const both = (k, b) => Math.max(0, Math.min(k.x + k.w, b.x + b.w) - Math.max(k.x, b.x)) * Math.max(0, Math.min(k.y + k.h, b.y + b.h) - Math.max(k.y, b.y));
+  const same = (k, b) => { const o = both(k, b); return o / (k.w * k.h + b.w * b.h - o) > 0.45; };
+  const inside = (k, b) => both(k, b) > 0.7 * Math.min(k.w * k.h, b.w * b.h);
+  for (const b of whole) if (b.score >= sure && !keep.some((k) => same(k, b))) keep.push(b);
+  for (const b of extra) if (b.score >= sure && !keep.some((k) => same(k, b) || inside(k, b))) keep.push(b);
+  for (const b of [...whole, ...extra]) // faint ones last, so they can never hide a clear one
+    if (b.score < sure && !keep.some((k) => same(k, b) || inside(k, b))) keep.push(Object.assign(b, { faint: true }));
+  return keep;
 }

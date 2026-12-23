@@ -15,6 +15,7 @@ SEA_SUM = {"train": "5706b042f6b6c50267ed06076b8c27594ff4da76569edbd99ed53ed8bfa
 COCO = "http://images.cocodataset.org/"
 HEAT = "https://github.com/alemamm/macvi26-thermal-od/releases/download/dataset-v1/macvi26_thermal_object_detection_dataset.zip"
 HEAT_SUM = "e41fa7098563fe0f23136d1f33d9f6f9bb299f4963b0f33a5277930237cd0155"
+LVIS = "https://dl.fbaipublicfiles.com/LVIS/lvis_v1_train.json.zip"
 START = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_m.pth"
 N_SEA, N_SEA_VAL, N_BOATS, N_OTHER = 4500, 400, 3000, 2500
 
@@ -139,6 +140,36 @@ def coco():
     return [x for x in out if x[1]], [x for x in out if not x[1]]
 
 
+def buoys():
+    """COCO photos in which the LVIS project labelled a buoy. The boats in them stay labelled, the buoys do not."""
+    small = DATA / "buoys.json"
+    if not small.exists():
+        z = zipfile.ZipFile(fetch(LVIS, DATA / "lvis.zip", show=True))
+        print("  reading the labels, about two minutes")
+        d = json.loads(z.read(next(n for n in z.namelist() if n.endswith(".json"))))
+        buoy = next(c["id"] for c in d["categories"] if c["name"] == "buoy")
+        marked = {a["image_id"] for a in d["annotations"] if a["category_id"] == buoy}
+        urls = {i["id"]: i["coco_url"] for i in d["images"] if i["id"] in marked}
+        del d
+        c = json.loads(zipfile.ZipFile(DATA / "coco.zip").read("annotations/instances_train2017.json"))
+        boat = next(k["id"] for k in c["categories"] if k["name"] == "boat")
+        b = boxes_by_image(c, [boat])
+        small.write_text(json.dumps([[u, b[i]] for i, u in urls.items() if i in b]))
+    rows = json.loads(small.read_text())
+    place = lambda u: DATA / "buoys" / u.rsplit("/", 1)[1]
+    pictures("Photos with buoys", [(u, place(u)) for u, _ in rows])
+    return [(str(place(u)), b) for u, b in rows if place(u).exists()]
+
+
+def web(name):
+    """Small public sets on GitHub. pictures.json lists each picture and its boats; test videos are already left out."""
+    d = json.loads((HERE / "pictures.json").read_text())[name]
+    place = lambda f: DATA / "web" / name / Path(f).name
+    base = f"https://raw.githubusercontent.com/{d['repo']}/{d['sha']}/"
+    pictures(f"Set: {name}", [(base + urllib.parse.quote(f), place(f)) for f, _ in d["rows"]])
+    return [(str(place(f)), b) for f, b in d["rows"] if place(f).exists()]
+
+
 def heat():
     folder = DATA / "heat"
     if not (folder / "ready").exists():
@@ -186,11 +217,93 @@ def haze(a, r):
     return np.clip(cv2.GaussianBlur(a * t + r.uniform(150, 235) * (1 - t), (0, 0), r.uniform(0.3, 1.5)), 0, 255).astype(np.uint8)
 
 
-class Samples(torch.utils.data.Dataset):
-    """An endless mix, mostly daylight: 48% drone, 32% everyday boats, 15% no boats, 5% real thermal."""
+# How often each set is shown. Daylight boats from a drone come first; buoys, surfers and land teach it what is not a ship.
+SHARE = {"sea": 0.28, "drone": 0.20, "boats": 0.18, "side": 0.05, "above": 0.05, "surf": 0.06, "drawn": 0.04, "buoy": 0.03, "other": 0.09, "heat": 0.02}
+FROM_ABOVE = ("sea", "drone", "above", "surf")
+WINDOW = {"sea": 0.8, "drone": 0.5, "surf": 0.5, "above": 0.1}
 
+
+def drawn_buoy(sea, r):
+    """A made-up buoy on real water. Stock photos of buoys are not free to use, so we draw our own."""
+    H, W = 480, 640
+    horizon = int(H * r.uniform(0.1, 0.55)) if r.random() < 0.8 else 0
+    sh, sw = sea.shape[:2]
+    c = r.uniform(0.15, 0.5)
+    y, x = int(r.uniform(0, sh * (1 - c))), int(r.uniform(0, sw * (1 - c)))
+    water = cv2.resize(sea[y:y + max(8, int(sh * c * r.uniform(0.3, 1))), x:x + max(8, int(sw * c))], (W, H - horizon))
+    top, low = np.array([r.uniform(150, 255), r.uniform(120, 230), r.uniform(80, 220)]), np.array([r.uniform(200, 255), r.uniform(190, 250), r.uniform(170, 250)])
+    img = np.zeros((H, W, 3), np.float32)
+    img[:horizon] = (top + (low - top) * np.linspace(0, 1, max(1, horizon))[:, None])[:horizon, None]
+    img[horizon:] = np.clip(water * r.uniform(0.7, 1.5) + r.uniform(-15, 30), 0, 255)
+    img = img.astype(np.uint8).copy()
+    paint = [(30, 190, 235), (20, 210, 250), (40, 40, 190), (30, 90, 230), (60, 130, 40), (50, 50, 50), (225, 225, 225)]
+    main = np.array(paint[r.choice(7, p=[0.27, 0.2, 0.2, 0.13, 0.12, 0.04, 0.04])]) * r.uniform(0.7, 1.1)
+    second = np.array(paint[r.integers(7)]) if r.random() < 0.4 else main * r.uniform(0.6, 1.1)
+    size = np.exp(r.uniform(np.log(18), np.log(250)))
+    cx, base = r.uniform(size, W - size), r.uniform(max(horizon + 5, H * 0.35), H * 0.95)
+    lean = np.tan(np.deg2rad(r.uniform(-14, 14)))
+    P = lambda u, v: (int(16 * (cx + (u + v * lean) * size)), int(16 * (base - v * size)))  # u across, v up, in buoy widths
+
+    def poly(pts, col):
+        cv2.fillPoly(img, [np.array([P(*q) for q in pts], np.int32)], tuple(float(min(255, v)) for v in col), cv2.LINE_AA, 4)
+
+    def shape(w0, w1, v0, v1, col):  # a solid with a lit side and a dark side
+        for k in range(7):
+            a, b = -1 + 2 * k / 7, -1 + 2 * (k + 1) / 7
+            poly([(a * w0, v0), (b * w0, v0), (b * w1, v1), (a * w1, v1)], np.array(col) * (0.6 + 0.5 * np.cos((a + b) / 2 * 1.3 - light)))
+
+    def bar(a, b, w=0.02):
+        cv2.line(img, P(*a), P(*b), tuple(float(v) for v in np.clip(second * 0.8, 0, 255)), max(1, int(w * size)), cv2.LINE_AA, 4)
+
+    light = r.uniform(-1, 1)
+    hull = r.uniform(0.1, 0.35)
+    for _ in range(r.integers(1, 4)):  # broken reflection
+        v = -r.uniform(0.02, 0.25)
+        poly([(-0.4, v), (0.4, v), (0.3, v - 0.04), (-0.3, v - 0.04)], main * 0.5)
+    shape(0.5 * r.uniform(0.75, 1), 0.5, -0.03, hull, main)
+    cv2.ellipse(img, P(0, hull), (int(8 * size), int(16 * size * r.uniform(0.04, 0.14))), -np.degrees(np.arctan(lean)), 0, 360, tuple(float(min(255, v)) for v in main * 1.1), -1, cv2.LINE_AA, 4)
+    v, style, tall = hull, r.integers(5), r.uniform(0.3, 1.6)
+    if style == 0:  # cone or can
+        shape(r.uniform(0.2, 0.48), r.uniform(0.04, 0.4), v, v + tall * 0.7, second)
+        v += tall * 0.7
+    elif style in (1, 2):  # open tower
+        w0, w1 = r.uniform(0.2, 0.42), r.uniform(0.06, 0.25)
+        n = r.integers(2, 5)
+        for a in (-1, -0.3, 0.4, 1):
+            bar((a * w0, v), (a * w1, v + tall), 0.03)
+        for k in range(1, n + 1):
+            f = k / n
+            w = w0 + (w1 - w0) * f
+            bar((-w, v + tall * f), (w, v + tall * f), 0.025)
+            bar((-w0 - (w1 - w0) * (f - 1 / n), v + tall * (f - 1 / n)), (w, v + tall * f), 0.015)
+        if r.random() < 0.6:  # solar panel or number board
+            poly([(-w0 * 0.8, v + tall * 0.3), (w0 * 0.7, v + tall * 0.33), (w0 * 0.6, v + tall * 0.65), (-w0 * 0.7, v + tall * 0.62)], (60, 35, 25) if r.random() < 0.6 else (220, 220, 220))
+        v += tall
+    elif style == 3:  # post
+        shape(r.uniform(0.04, 0.12), r.uniform(0.03, 0.1), v, v + tall, second)
+        v += tall
+    else:  # round float
+        cv2.ellipse(img, P(0, hull), (int(16 * size * 0.42), int(16 * size * r.uniform(0.2, 0.45))), 0, 0, 360, tuple(float(x) for x in np.clip(second, 0, 255)), -1, cv2.LINE_AA, 4)
+        v += 0.3
+    mark = r.integers(5)
+    if mark == 0:
+        bar((-0.12, v), (0.12, v + 0.24), 0.05)
+        bar((0.12, v), (-0.12, v + 0.24), 0.05)
+    elif mark == 1:
+        cv2.circle(img, P(0, v + 0.1), int(16 * size * 0.09), (40, 40, 40), -1, cv2.LINE_AA, 4)
+    elif mark == 2:
+        shape(0.04, 0.04, v, v + 0.12, (235, 235, 235))
+    elif mark == 3:
+        bar((0, v), (0, v + r.uniform(0.1, 0.6)), 0.015)
+    img = cv2.GaussianBlur(img, (0, 0), r.uniform(0.4, 1.1))
+    return np.clip(img + r.normal(0, r.uniform(1, 6), img.shape), 0, 255).astype(np.uint8)
+
+
+class Samples(torch.utils.data.Dataset):
     def __init__(self, groups, size, count):
-        self.groups, self.size, self.count = groups, size, count
+        self.groups, self.size, self.count = {k: v for k, v in groups.items() if v}, size, count
+        p = np.array([SHARE[k] for k in self.groups])
+        self.p = p / p.sum()
 
     def __len__(self):
         return self.count
@@ -198,14 +311,14 @@ class Samples(torch.utils.data.Dataset):
     def __getitem__(self, i):
         cv2.setNumThreads(0)
         r, z = np.random.default_rng(), self.size
-        kinds = [k for k in ("sea", "boats", "other", "heat") if self.groups[k]]
-        p = np.array([{"sea": 0.48, "boats": 0.32, "other": 0.15, "heat": 0.05}[k] for k in kinds])
-        kind = str(r.choice(kinds, p=p / p.sum()))
+        kind = str(r.choice(list(self.groups), p=self.p))
         path, b = self.groups[kind][r.integers(len(self.groups[kind]))]
         a, b = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR), np.array(b, np.float32).reshape(-1, 4)
+        if kind == "drawn":
+            a, b = drawn_buoy(a, r), b[:0]
         H, W = a.shape[:2]
         # Cut a window, the way the app zooms in to look for small ships
-        if r.random() < {"sea": 0.8, "boats": 0.35, "other": 0.35, "heat": 0.4}[kind]:
+        if r.random() < WINDOW.get(kind, 0.35):
             f = r.uniform(0.25, 0.8) if kind == "sea" else r.uniform(0.4, 0.85)
             w, h = int(W * f), int(H * min(1, f * r.uniform(0.9, 1.5)))
             if len(b) and r.random() < 0.85:
@@ -222,10 +335,15 @@ class Samples(torch.utils.data.Dataset):
         if r.random() < 0.5:
             a = a[:, ::-1]
             b[:, [0, 2]] = W - b[:, [2, 0]]
+        if kind in FROM_ABOVE and r.random() < 0.6:  # from above, a boat can point any way
+            for _ in range(r.integers(1, 4)):
+                H, W = a.shape[:2]
+                a, b = np.rot90(a), np.stack((b[:, 1], W - b[:, 2], b[:, 3], W - b[:, 0]), 1)
+            H, W = a.shape[:2]
         turn = r.uniform(-30, 30) if r.random() < 0.4 else 0
         an = np.deg2rad(turn)
         co, si = abs(np.cos(an)), abs(np.sin(an))
-        s = z / max(W * co + H * si, H * co + W * si) * (r.uniform(0.35, 0.8) if kind == "boats" and r.random() < 0.35 else r.uniform(0.75, 1.3))
+        s = z / max(W * co + H * si, H * co + W * si) * (r.uniform(0.35, 0.8) if kind in ("boats", "side", "above", "buoy", "drawn") and r.random() < 0.35 else r.uniform(0.75, 1.3))
         M = cv2.getRotationMatrix2D((W / 2, H / 2), turn, s)
         M[0, 2] += z / 2 - W / 2 + r.uniform(-0.12, 0.12) * z
         M[1, 2] += z / 2 - H / 2 + r.uniform(-0.12, 0.12) * z

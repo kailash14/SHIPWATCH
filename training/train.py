@@ -2,7 +2,7 @@
 
 Close the window whenever you like; run it again and it carries on. The result is results/ship_m.onnx.
 """
-import argparse, copy, ctypes, json, math, sys, time
+import argparse, copy, ctypes, math, os, sys, time
 from pathlib import Path
 
 import cv2
@@ -106,14 +106,14 @@ def score(m, rows, device):
         used = set()
         for j in sorted(keep, key=lambda j: -p[j]):
             x1, y1, x2, y2 = b[j][0], b[j][1], b[j][0] + b[j][2], b[j][1] + b[j][3]
-            best = (0, -1)
+            top = (0, -1)
             for t, (u1, v1, u2, v2) in enumerate(truth):
                 w, h = min(x2, u2) - max(x1, u1), min(y2, v2) - max(y1, v1)
                 if t not in used and w > 0 and h > 0:
-                    best = max(best, (w * h / ((x2 - x1) * (y2 - y1) + (u2 - u1) * (v2 - v1) - w * h), t))
-            ok = best[0] >= 0.5
+                    top = max(top, (w * h / ((x2 - x1) * (y2 - y1) + (u2 - u1) * (v2 - v1) - w * h), t))
+            ok = top[0] >= 0.5
             if ok:
-                used.add(best[1])
+                used.add(top[1])
             S.append((p[j], ok))
             if p[j] >= 0.3:
                 said += 1
@@ -128,9 +128,33 @@ def score(m, rows, device):
     return float(100 * ap), float(100 * right / ships), float(100 * right / max(said, 1))
 
 
+def collect():
+    """Every set of pictures. One that cannot be downloaded is left out, with a note."""
+    groups, tests = {}, {}
+
+    def get(name, job):
+        try:
+            return job()
+        except OSError as e:
+            say(f"The {name} pictures could not be downloaded, so they are left out. {e}")
+
+    for name in ("drone", "surf", "above", "side"):
+        groups[name] = get(name, lambda: data.web(name)) or []
+    tests["drone videos kept out of training"] = get("test", lambda: data.web("held")) or []
+    if x := get("sea drone", lambda: (data.sea("train", data.N_SEA), data.sea("val", data.N_SEA_VAL))):
+        groups["sea"], tests["other drone photos"] = x
+    if x := get("everyday", data.coco):
+        groups["boats"], groups["other"] = x
+    groups["drawn"] = [x for x in groups["surf"] + groups["drone"] if not x[1]]  # empty water to draw buoys on
+    groups["buoy"] = get("buoy", data.buoys) or []
+    if x := get("thermal", data.heat):
+        groups["heat"], tests["thermal"] = x[0], data.spread(x[1], 170)
+    return groups, {k: v for k, v in tests.items() if v}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--hours", type=float, default=6, help="training time, not counting downloads")
+    ap.add_argument("--hours", type=float, default=8, help="training time, not counting downloads")
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
@@ -141,34 +165,22 @@ def main():
         torch.backends.cudnn.benchmark = True
     else:
         say("No NVIDIA graphics card was found, so this would take days. Update the NVIDIA driver, restart, and try again.")
-        if args.hours > 1:
+        if args.hours > 1 and not os.environ.get("SHIP_CPU"):
             return
     if sys.platform == "win32":
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)  # do not sleep while training
 
     say("Step 1 of 3: getting the pictures. Up to 5 GB the first time.")
     start = data.fetch(data.START, data.DATA / "yolox_m.pth", show=True)
-    groups, tests = {"sea": [], "boats": [], "other": [], "heat": []}, {}
-    for name, job in (("drone", lambda: (data.sea("train", data.N_SEA), data.sea("val", data.N_SEA_VAL))), ("everyday", data.coco), ("thermal", data.heat)):
-        try:
-            a, b = job()
-        except OSError as e:
-            say(f"The {name} pictures could not be downloaded, so they are left out. {e}")
-            continue
-        if name == "drone":
-            groups["sea"], tests["drone"] = a, b
-        elif name == "everyday":
-            groups["boats"], groups["other"] = a, b
-        else:
-            groups["heat"], tests["thermal"] = a, data.spread(b, 170)
+    groups, tests = collect()
     say("Pictures: " + ", ".join(f"{len(v)} {k}" for k, v in groups.items()))
-    if not groups["sea"]:
+    if not groups.get("drone") and not groups.get("sea"):
         say("Training needs the drone pictures. Check the internet connection and run this again.")
         return
 
     say("Step 2 of 3: training")
     m = steady(model(start).to(device, memory_format=torch.channels_last), device)
-    tries = [(True, 8), (True, 4), (True, 2), (False, 4), (False, 2), (False, 1)] if device == "cuda" else [(True, 2)]
+    tries = [(True, 8), (True, 4), (True, 2), (False, 4), (False, 2), (False, 1)] if device == "cuda" else [(True, 4), (True, 2)]
     half, n = next(((h, k) for h, k in tries if fits(m, device, h, k)), (None, None))
     if n is None:
         say("The graphics card does not have enough free memory. Close games and browsers, then run this again.")
@@ -181,27 +193,24 @@ def main():
     opt = torch.optim.SGD([{"params": [p for p in params if p.ndim > 1], "weight_decay": 5e-4},
                            {"params": [p for p in params if p.ndim <= 1], "weight_decay": 0}], lr=1e-3, momentum=0.9, nesterov=True)
     scaler = torch.amp.GradScaler(device, enabled=half and device == "cuda", init_scale=1024)
-    save, spent, step, best = OUT / "progress.pth", 0.0, 0, None
+    save, spent, step, checked = OUT / "progress.pth", 0.0, 0, False
     if save.exists():
         c = torch.load(save, map_location=device, weights_only=True)
         m.load_state_dict(c["model"]), ema.load_state_dict(c["ema"]), opt.load_state_dict(c["opt"])
-        spent, step, best = c["spent"], c["step"], c["best"]
+        spent, step, checked = c["spent"], c["step"], c["checked"]
         say(f"Carrying on after {spent / 3600:.1f} hours")
 
     def check():
-        nonlocal best
+        nonlocal checked
         s = {k: score(ema, v, device) for k, v in tests.items()}
         say(f"After {spent / 60:.0f} minutes: " + "; ".join(f"{k} score {a:.0f}, finds {f:.0f}% of ships, {c:.0f}% of boxes right" for k, (a, f, c) in s.items()))
-        total = sum(v[0] * (1 if k == "drone" else 0.2) for k, v in s.items())  # daylight drone views count most
-        if best is None or total > best:
-            best = total
-            torch.save(ema.state_dict(), OUT / "ship_m.pth")
+        checked = True
 
     def keep():
-        torch.save({"model": m.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(), "spent": spent, "step": step, "best": best}, save.with_suffix(".new"))
+        torch.save({"model": m.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(), "spent": spent, "step": step, "checked": checked}, save.with_suffix(".new"))
         save.with_suffix(".new").replace(save)
 
-    if best is None:
+    if not checked:
         check()
     limit, bad, looked, kept, told = args.hours * 3600, 0, spent, spent, 0.0
     each = max(1, EVERY // n)
@@ -257,9 +266,9 @@ def main():
     print()
     check()
     keep()
+    torch.save(ema.state_dict(), OUT / "ship_m.pth")
 
     say("Step 3 of 3: saving the finished model")
-    ema.load_state_dict(torch.load(OUT / "ship_m.pth", map_location=device, weights_only=True))
     ema = ema.float().cpu().eval()
     ema.head.decode_in_inference = False
     torch.onnx.export(ema, torch.zeros(1, 3, SIZE, SIZE), str(OUT / "ship_m.onnx"), input_names=["images"], output_names=["output"], opset_version=17, dynamo=False)

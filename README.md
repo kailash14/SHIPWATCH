@@ -1,6 +1,6 @@
 # Shipwatch
 
-Watches a sea video, camera or photo. Every ship and boat gets a box on screen, and a voice says "Ship detected" or "Boat detected".
+Watches a sea video, camera or photo. Every ship and boat gets a box on screen, and a voice says "Ship detected" or "Boat detected", or "Vessel detected" when it is unsure.
 Everything runs on the device, with no internet. This is a proof of concept: it can miss ships and raise false alerts, so a person must check every alert.
 
 ## Run on a Mac or PC
@@ -26,7 +26,7 @@ It is a test build, made again on every push to `main`.
 
 | Level | When |
 | --- | --- |
-| 1 | A ship or boat is seen for 1 second |
+| 1 | A ship or boat is seen for 1 second, or a faint one stays for about 4 seconds |
 | 2 | It fills 25% of the picture width, or looks 1.4 times wider than at first |
 | 3 | It fills 50% of the width, or nobody answers in time (off unless you set a time) |
 
@@ -48,6 +48,20 @@ the rest are boats on land, in a museum or behind a car windscreen.
 
 "Look for small, distant ships" also scans six zoomed-in windows. On a real drone video it raised the Best model from 8 to 14 boats in the first frame.
 Boats seen from above and behind are still often missed.
+
+## Drone model, on trial
+
+"Drone, on trial" is half YOLOX-M and half our own training on drone pictures. Best stays the default. Scores at 30%, with "Look for small, distant ships" on:
+
+| Test | Best | Drone, on trial |
+| --- | --- | --- |
+| Boats boxed at each look, 2 drone clips kept out of training | 51% | 91% |
+| 50-picture boat test, boats found | 31 of 56 | 52 of 56 |
+| 50-picture boat test, false alarms in pictures with no boat | 8 of 18 | 13 of 18 |
+| 50-picture ship test, big ships found | 61 of 66 | 58 of 66 |
+| 50-picture ship test, false alarms in pictures with no ship | 0 of 10 | 4 of 10 |
+
+It flags most buoys, and some rocks, as boats. "Keep checking faint ones" raised 91% to 94% but doubled the false announcements in clips with no boat at sea, from 3 to 6.
 
 Ship or boat is decided by a second small model (EfficientNet-B0). On 83 test crops labelled by eye it named 11 of 12 ships and 69 of 71 boats correctly.
 

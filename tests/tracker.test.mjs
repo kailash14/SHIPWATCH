@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Tracker } from '../web/tracker.js';
+// detector.js loads the browser model runner, so take just the merge rule out of it
+const code = readFileSync(new URL('../web/detector.js', import.meta.url), 'utf8');
+const { merge } = await import('data:text/javascript,' + encodeURIComponent(code.slice(code.indexOf('export function merge'))));
 const box = (w, x = 100, score = 0.8) => ({ x, y: 100, w, h: w / 2, score });
 const play = (t, frames, step = 0.5, from = 0) => frames.flatMap((f, i) => t.update(f, 1000, from + i * step));
 
@@ -37,7 +41,8 @@ test('two ships alert separately', () => {
 });
 test('a ship that leaves and returns alerts again', () => {
   const s = Array(8).fill([box(50)]);
-  assert.equal(play(new Tracker(), [...s, ...Array(10).fill([]), ...s]).length, 2);
+  assert.equal(play(new Tracker(), [...s, ...Array(30).fill([]), ...s]).length, 2);
+  assert.equal(play(new Tracker(), [...s, ...Array(12).fill([]), ...s]).length, 1); // 6 seconds: the same ship
 });
 test('a slow device, one look every 5 seconds, still alerts', () => {
   assert.equal(play(new Tracker(), Array(5).fill([box(50)]), 5).length, 1);
@@ -46,12 +51,42 @@ test('boats that move far between looks keep one identity', () => {
   const a = play(new Tracker(), Array.from({ length: 12 }, (_, i) => [box(50, 60 + i * 55), box(50, 80 + i * 55 + 300)]), 0.33);
   assert.equal(new Set(a.map((x) => x.id)).size, 2);
 });
-test('ship needs clear proof, otherwise it is a boat', () => {
+test('ship and boat need clear proof, otherwise it is a vessel', () => {
   assert.equal(Tracker.name(0.9, 0.05), 'Ship');
-  assert.equal(Tracker.name(0.02, 0.001), 'Boat');
-  assert.equal(Tracker.name(0.5, 0.3), 'Boat');
+  assert.equal(Tracker.name(0.1, 0.6), 'Boat');
+  assert.equal(Tracker.name(0.02, 0.001), 'Vessel');
+  assert.equal(Tracker.name(0.5, 0.4), 'Vessel');
 });
 test('escalation can be turned off', () => {
   const t = new Tracker({ ackSec: 0 }); play(t, Array(8).fill([box(50)]));
   assert.equal(t.escalate(9999).length, 0);
+});
+test('part of an announced ship is not announced again', () => {
+  const ship = { x: 100, y: 100, w: 400, h: 150, score: 0.9 }, bow = { x: 380, y: 110, w: 110, h: 120, score: 0.6 };
+  assert.equal(play(new Tracker(), [...Array(8).fill([ship]), ...Array(10).fill([ship, bow])]).length, 1);
+});
+test('a big ship behind a small one keeps its box; a zoomed-in part does not get one', () => {
+  const ship = { x: 100, y: 100, w: 400, h: 150, score: 0.5 }, tug = { x: 200, y: 180, w: 80, h: 60, score: 0.9 };
+  assert.equal(merge([tug, ship], []).length, 2);
+  assert.equal(merge([ship], [tug]).length, 1);
+  assert.equal(merge([ship], [{ ...tug, x: 700 }]).length, 2);
+});
+test('a faint one that keeps showing up alerts after 4 seconds, and not before', () => {
+  const f = { ...box(50, 100, 0.18), faint: true };
+  assert.equal(play(new Tracker(), Array(8).fill([f])).length, 0); // 3.5 seconds
+  assert.equal(play(new Tracker(), Array(30).fill([f])).length, 1);
+  assert.equal(play(new Tracker({ faintSec: 0 }), Array(30).fill([f])).length, 0);
+});
+test('a faint one that comes and goes never alerts', () => {
+  const f = { ...box(50, 100, 0.18), faint: true };
+  assert.equal(play(new Tracker(), Array.from({ length: 40 }, (_, i) => (i % 2 ? [] : [f]))).length, 0);
+});
+test('a faint look keeps a known ship in view, so it is not announced twice', () => {
+  const f = { ...box(50, 100, 0.18), faint: true };
+  assert.equal(play(new Tracker(), [...Array(6).fill([box(50)]), ...Array(40).fill([f]), ...Array(6).fill([box(50)])]).length, 1);
+});
+test('a faint box never hides a clear one', () => {
+  const big = box(400, 100, 0.16), small = { x: 200, y: 150, w: 60, h: 30, score: 0.8 };
+  assert.deepEqual(merge([big], [small], 0.3).map((b) => b.score), [0.8]);
+  assert.equal(merge([box(400, 100, 0.16)], [], 0.3)[0].faint, true);
 });

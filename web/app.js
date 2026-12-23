@@ -4,7 +4,7 @@ import { Tracker } from './tracker.js';
 const $ = (id) => document.getElementById(id);
 const view = $('view'), pen = view.getContext('2d');
 const title = (a) => ({ 1: `${a.kind} detected`, 2: `${a.kind} close`, 3: `Urgent: ${a.kind.toLowerCase()}` })[a.level];
-const COLOR = { Ship: '#e0218a', Boat: '#0b7fd1' };
+const COLOR = { Ship: '#e0218a', Boat: '#0b7fd1', Vessel: '#7a5cc8', Possible: '#5f6b76' };
 const pct = (s) => `${Math.round(s * 100)}%`;
 const now = () => performance.now() / 1000;
 
@@ -12,7 +12,7 @@ let detector, source, run = 0, held = false, open = null, waiting = [], canSend 
 const tracker = new Tracker();
 
 // ---------- settings, remembered on this device ----------
-const FIELDS = ['min', 'confirmSec', 'ackSec', 'nearPct', 'veryNearPct', 'hold', 'far', 'tilted', 'voice', 'sound', 'model', 'mail1', 'mail2', 'mail3'];
+const FIELDS = ['min', 'confirmSec', 'ackSec', 'nearPct', 'veryNearPct', 'hold', 'far', 'turned', 'tilted', 'faint', 'voice', 'sound', 'model', 'mail1', 'mail2', 'mail3'];
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('shipwatch2') || '{}'); } catch {}
 const picked = !!saved.model; // the person chose a model themselves
@@ -26,7 +26,7 @@ for (const f of FIELDS) {
     try { localStorage.setItem('shipwatch2', JSON.stringify(saved)); } catch {}
     apply();
     if (f === 'model') { changed = true; loadModel(); }
-    if (source?.still && ['min', 'far', 'tilted', 'nearPct', 'veryNearPct'].includes(f)) look();
+    if (source?.still && ['min', 'far', 'turned', 'tilted', 'nearPct', 'veryNearPct'].includes(f)) look();
   });
 }
 function apply() {
@@ -63,7 +63,7 @@ function stop() {
   if (source?.stream) source.stream.getTracks().forEach((t) => t.stop());
   if (source?.url) URL.revokeObjectURL(source.url);
   if (source?.video) { source.video.pause(); source.video.srcObject = null; source.video.removeAttribute('src'); }
-  source = null; held = false; slow = false; waiting = []; heard.clear(); speech?.cancel(); counted = { Ship: 0, Boat: 0 }; tracker.reset(); hideAlert();
+  source = null; held = false; slow = false; waiting = []; heard.clear(); speech?.cancel(); counted = none(); tracker.reset(); hideAlert();
   $('pause').disabled = $('stop').disabled = true; $('pause').textContent = 'Pause'; $('empty').hidden = false;
   if (detector) say('Ready');
 }
@@ -116,7 +116,7 @@ $('stop').onclick = stop;
 $('pause').onclick = () => { source?.video?.ended ? again() : held ? resume() : (hold(), say('Paused')); };
 function hold() { held = true; source?.video?.pause(); $('pause').textContent = 'Continue'; }
 function again() { // play the same video from the start
-  tracker.reset(); heard.clear(); counted = { Ship: 0, Boat: 0 }; held = false; $('pause').textContent = 'Pause'; say('Watching');
+  tracker.reset(); heard.clear(); counted = none(); held = false; $('pause').textContent = 'Pause'; say('Watching');
   source.video.currentTime = 0; source.video.play(); loop(run);
 }
 function resume() {
@@ -139,11 +139,11 @@ async function loop(mine) {
     if (held || lost || !detector || v.readyState < 2) { if (held) moved = now(); await wait(); continue; }
     const t0 = now(), W = v.videoWidth, H = v.videoHeight, frame = grab(v, W, H);
     try {
-      const boxes = await check(frame, W, H, $('tilted').checked);
+      const boxes = await check(frame, W, H, $('tilted').checked, $('faint').checked);
       if (mine !== run) return;
       const found = tracker.update(boxes, W, t0);
       // Decide ship or boat: three looks for each new one, then a fresh look now and then
-      const ask = tracker.tracks.filter((t) => t.seen === t0 && (t.asked < 3 || t.looks.length >= 10 && (t.skip = (t.skip || 0) + 1) % 15 === 0)).sort((p, q) => p.asked - q.asked).slice(0, 4);
+      const ask = tracker.tracks.filter((t) => t.seen === t0 && (t.level || t.sure.includes(1)) && (t.asked < 3 || t.looks.length >= 10 && (t.skip = (t.skip || 0) + 1) % 15 === 0)).sort((p, q) => p.asked - q.asked).slice(0, 4);
       for (const t of ask) { tracker.vote(t, ...await within(LIMIT, detector.kind(frame, t.box), 'The ship or boat check took too long.')); }
       if (mine !== run) return;
       for (const a of found) if (!a.track.asked) tracker.vote(a.track, ...await detector.kind(frame, a.track.box));
@@ -158,9 +158,9 @@ async function loop(mine) {
   }
 }
 const LIMIT = 30; // seconds for one check
-async function check(frame, W, H, tilted) {
+async function check(frame, W, H, tilted, faint) { // faint: also keep an eye on anything half as sure
   try {
-    return await within(LIMIT, detector.detect(frame, W, H, $('min').value / 100, { far: $('far').checked, tilted }),
+    return await within(LIMIT, detector.detect(frame, W, H, $('min').value / 100, { far: $('far').checked, turned: $('turned').checked, tilted, faint: faint ? $('min').value / 200 : 0 }),
       `The check took over ${LIMIT} seconds, so it was stopped. Choose the Fast model, then open the photo or video again.`);
   } catch (e) { loadModel(true); throw e.late ? e : new Error(`Detection stopped working: ${e.message}. Open the photo or video again.`); }
 }
@@ -185,7 +185,7 @@ async function look() { // one photo: judge it straight away
     if (!boxes.length) return say('No ship or boat found');
     const big = boxes.reduce((a, b) => (b.w > a.w ? b : a));
     const [level, why] = tracker.grade((100 * big.w) / W, 1);
-    counted = { Ship: 0, Boat: 0 }; raise({ id: 0, level, why, score: big.score, box: big, kind: big.kind, count: boxes.length, all: boxes }, frame, W, H);
+    counted = none(); raise({ id: 0, level, why, score: big.score, box: big, kind: big.kind, count: boxes.length, all: boxes }, frame, W, H);
   } catch (e) { if (mine === run) { say('Photo not checked'); fail(e.message); } }
 }
 function size(W, H) { if (view.width !== W || view.height !== H) { view.width = W; view.height = H; } }
@@ -194,6 +194,7 @@ function draw(pen, src, W, H, boxes) {
   const u = W / 960; pen.font = `700 ${16 * u}px system-ui, sans-serif`; pen.lineWidth = 3 * u;
   const taken = [];
   for (const b of [...boxes].sort((p, q) => q.w - p.w)) {
+    pen.setLineDash(b.kind === 'Possible' ? [6 * u, 5 * u] : []);
     pen.strokeStyle = COLOR[b.kind]; pen.strokeRect(b.x, b.y, b.w, b.h);
     const text = `${b.kind} ${pct(b.score)}`, w = pen.measureText(text).width + 10 * u, h = 23 * u;
     const x = Math.max(0, Math.min(W - w, b.x)), y = b.y > h ? b.y - h : b.y + b.h;
@@ -205,7 +206,7 @@ function draw(pen, src, W, H, boxes) {
 // What to show now: everything seen in one of the last two looks, moved on to where it should be by now
 function shown(at) {
   return tracker.tracks.filter((t) => (t.level || t.looks.reduce((p, q) => p + q, 0) > 1) && (t.looks.at(-1) || t.looks.at(-2)))
-    .map((t) => ({ ...(held ? t.box : tracker.where(t, at)), kind: Tracker.kind(t), score: t.box.score }));
+    .map((t) => ({ ...(held ? t.box : tracker.where(t, at)), kind: t.level || t.sure.includes(1) ? Tracker.kind(t) : 'Possible', score: t.box.score }));
 }
 let slow = false; // under 2 looks a second: show the checked frame itself, so boxes never trail behind ships
 function paint(mine) { // the picture runs smoothly even when each look is slow
@@ -216,8 +217,9 @@ function paint(mine) { // the picture runs smoothly even when each look is slow
 }
 
 // ---------- alerts ----------
-let counted = { Ship: 0, Boat: 0 };
-const tally = () => { const n = (k) => `${counted[k]} ${k.toLowerCase()}${counted[k] === 1 ? '' : 's'}`; return `Detected ${n('Ship')} and ${n('Boat')}.`; };
+var counted = none();
+function none() { return { Ship: 0, Boat: 0, Vessel: 0 }; }
+const tally = () => { const say = Object.entries(counted).filter(([, n]) => n).map(([k, n]) => `${n} ${k.toLowerCase()}${n === 1 ? '' : 's'}`); return say.length ? `Detected ${say.join(', ')}.` : 'Nothing detected.'; };
 function raise(a, src = view, W = view.width, H = view.height) {
   a.kind ||= Tracker.kind(a.track);
   if (a.track) { a.count = shown(now()).length; if (!a.track.counted) { a.track.counted = true; counted[a.kind]++; } }

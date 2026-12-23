@@ -1,11 +1,13 @@
 // Alert rules. No drawing, no model: numbers in, alerts out, so it can be tested alone.
 export const DEFAULTS = {
   confirmSec: 1,     // a ship must be seen for this long before anyone is told
+  faintSec: 4,       // a faint one, too weak to trust at once, must keep showing up for this long; 0 is off
   nearPct: 25,       // level 2: ship fills this % of the picture width
   veryNearPct: 50,   // level 3
   growth: 1.4,       // level 2: ship looks this many times wider than when first confirmed
   ackSec: 120,       // level 3: nobody answered within this time, 0 is off
-  lostSec: 3,        // forget a ship not seen for this long
+  lostSec: 3,        // stop following a ship not seen for this long
+  rememberSec: 10,   // but if it shows up again in the same place within this time, it is not news
 };
 
 const overlap = (a, b) => {
@@ -14,13 +16,17 @@ const overlap = (a, b) => {
   if (w <= 0 || h <= 0) return 0;
   return (w * h) / (a.w * a.h + b.w * b.h - w * h);
 };
+const inside = (a, b) => { // how much of the smaller box lies in the other
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w <= 0 || h <= 0 ? 0 : (w * h) / Math.min(a.w * a.h, b.w * b.h);
+};
 const gap = (a, b) =>
   Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2) / Math.max(a.w, b.w);
 const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
 
 export class Tracker {
   constructor(rules = {}) { this.rules = { ...DEFAULTS, ...rules }; this.reset(); }
-  reset() { this.tracks = []; this.next = 1; }
+  reset() { this.tracks = []; this.past = []; this.next = 1; }
 
   // boxes: [{x,y,w,h,score}], frameWidth in the same units, now in seconds
   update(boxes, frameWidth, now) {
@@ -40,22 +46,32 @@ export class Tracker {
         const k = t.looks.length > 1 ? 0.6 : 1, m = (a, c) => a + k * (c / dt - a);
         t.vx = m(t.vx, b.x + b.w / 2 - t.box.x - t.box.w / 2); t.vy = m(t.vy, b.y + b.h / 2 - t.box.y - t.box.h / 2);
       }
-      b.track = t; t.box = b; t.seen = now; t.looks.push(1); t.widths.push(b.w);
+      b.track = t; t.box = b; t.seen = now; t.looks.push(1); t.sure.push(b.faint ? 0 : 1); t.widths.push(b.w);
       if (b.score > t.best) t.best = b.score;
     }
-    for (const t of this.tracks) if (!used.has(t)) t.looks.push(0);
+    for (const t of this.tracks) if (!used.has(t)) { t.looks.push(0); t.sure.push(0); }
     for (const b of free)
       this.tracks.push(b.track = { id: this.next++, vx: 0, vy: 0, ship: 0, boat: 0, asked: 0, box: b, first: now, seen: now, best: b.score,
-        looks: [1], widths: [b.w], level: 0, base: 0, told: 0, acked: false });
-    this.tracks = this.tracks.filter((t) => now - t.seen <= r.lostSec || t.looks.at(-1) || t.looks.at(-2)); // slow devices look less than once a second
+        looks: [1], sure: [b.faint ? 0 : 1], widths: [b.w], level: 0, base: 0, told: 0, acked: false });
+    const here = (t) => now - t.seen <= r.lostSec || t.looks.at(-1) || t.looks.at(-2); // slow devices look less than once a second
+    this.past = this.past.concat(this.tracks.filter((t) => t.level && !here(t))).filter((t) => now - t.seen <= r.rememberSec);
+    this.tracks = this.tracks.filter(here);
 
     for (const t of this.tracks) {
-      t.looks = t.looks.slice(-10); t.widths = t.widths.slice(-5);
+      t.looks = t.looks.slice(-10); t.sure = t.sure.slice(-10); t.widths = t.widths.slice(-5);
       if (t.seen !== now) continue;
-      const hits = t.looks.reduce((a, b) => a + b, 0) / t.looks.length;
+      const share = (v) => v.reduce((a, b) => a + b, 0) / v.length;
       const wide = median(t.widths), pct = (100 * wide) / frameWidth;
       if (!t.level) {
-        if (now - t.first < r.confirmSec || t.looks.length < 3 || hits < 0.6) continue;
+        const clear = now - t.first >= r.confirmSec && t.looks.length >= 3 && share(t.sure) >= 0.6;
+        const steady = r.faintSec && now - t.first >= r.faintSec && t.looks.length >= 4 && share(t.looks) >= 0.7;
+        if (!clear && !steady) continue;
+        const known = this.known(t, now);
+        if (known) { // the same ship under a new box: carry on quietly
+          t.level = known.level; t.base = known.base; t.told = known.told; t.acked = known.acked; t.counted = known.counted;
+          if (known.seen !== now) { this.past = this.past.filter((k) => k !== known); this.tracks = this.tracks.filter((k) => k !== known); }
+          continue;
+        }
         t.base = wide;
         const [level, why] = this.grade(pct, 1);
         this.raise(t, level, why, now, alerts);
@@ -67,6 +83,12 @@ export class Tracker {
     return alerts;
   }
 
+  // Is this new box a ship that was announced already? Either it was lost a moment ago at this spot,
+  // or this box is just a part of it (or the whole of what was only a part).
+  known(t, now) {
+    return this.tracks.filter((k) => k !== t && k.level).concat(this.past).find((k) =>
+      inside(k.box, t.box) > 0.7 || (k.seen !== now && overlap(k.box, t.box) > 0.2));
+  }
   // Where a ship should be a moment after it was last seen
   where(t, now) {
     const dt = Math.max(0, Math.min(1, now - t.seen));
@@ -74,9 +96,12 @@ export class Tracker {
   }
   // Every look adds a vote, so one odd frame cannot turn a boat into a ship
   vote(t, ship, boat) { t.ship += ship; t.boat += boat; t.asked++; }
-  // "Ship" needs clear proof, because a tiny far-off boat can look like anything
+  // Say "Ship" or "Boat" only on clear proof. A far-off or half-seen one is a "Vessel".
   static kind(t) { return Tracker.name(t.ship, t.boat, t.asked); }
-  static name(ship, boat, looks = 1) { return ship > 4 * boat && ship > 0.3 * looks ? 'Ship' : 'Boat'; }
+  static name(ship, boat, looks = 1) {
+    if (ship > 3 * boat && ship > 0.25 * looks) return 'Ship';
+    return boat > 1.5 * ship && boat > 0.1 * looks ? 'Boat' : 'Vessel';
+  }
 
   // Call on a timer, even while the video is paused, so an ignored alert still escalates.
   escalate(now) {
