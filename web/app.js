@@ -16,7 +16,7 @@ const FIELDS = ['min', 'confirmSec', 'ackSec', 'nearPct', 'veryNearPct', 'hold',
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('shipwatch2') || '{}'); } catch {}
 const picked = !!saved.model; // the person chose a model themselves
-if (!MODELS[saved.model]) saved.model = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'tiny' : navigator.gpu && location.hostname === 'localhost' ? 'medium' : 'small';
+if (!MODELS[saved.model]) saved.model = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'tiny' : navigator.gpu ? 'medium' : 'small';
 if (!('far' in saved)) saved.far = saved.model === 'medium';
 for (const f of FIELDS) {
   const e = $(f), key = e.type === 'checkbox' ? 'checked' : 'value';

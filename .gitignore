@@ -3,3 +3,7 @@ android/
 email.json
 __pycache__/
 .DS_Store
+
+training/env/
+training/data/
+training/results/

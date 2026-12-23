@@ -5,6 +5,8 @@ Everything runs on the device, with no internet. This is a proof of concept: it 
 
 ## Run on a Mac or PC
 
+Get the files: green **Code** button, **Download ZIP**, then extract it.
+
 1. Install Python 3.9 or newer if it is missing.
 2. Mac: right-click `Start Shipwatch.command` and choose Open. Windows: double-click `Start Shipwatch.bat`.
 3. The app opens at http://localhost:8420. Keep the small black window open.
@@ -17,7 +19,8 @@ For automatic email, copy `email.example.json` to `email.json` and fill it in. N
 
 ## Android
 
-Every push to `main` builds an installable APK in the Actions tab, under "Android app". It is a debug build for testing.
+Download `Shipwatch.apk` from the [latest build](https://github.com/kailash14/SHIPWATCH/releases/tag/latest) on the phone and open it. Android will ask you to allow the install.
+It is a test build, made again on every push to `main`.
 
 ## Alert levels
 
@@ -40,6 +43,9 @@ PASCAL VOC 2007 test photos at a 40% threshold: 172 with boats, 60 to 150 withou
 | Best (YOLOX-M) | 101 MB | 95% | 67% | 85% | 0.5 s |
 | YOLO26x, for reference, not included | 223 MB | 95% | 74% | 94% | 1.4 s |
 
+At the app's 30% setting the Best model finds 96.5% of the daylight photos (166 of 172) with no false alerts in 150. Of the six it misses, one is a boat at sea;
+the rest are boats on land, in a museum or behind a car windscreen.
+
 "Look for small, distant ships" also scans six zoomed-in windows. On a real drone video it raised the Best model from 8 to 14 boats in the first frame.
 Boats seen from above and behind are still often missed.
 
@@ -50,4 +56,5 @@ Ship or boat is decided by a second small model (EfficientNet-B0). On 83 test cr
 - `web/` the app. `tracker.js` holds the alert rules, `detector.js` the model code.
 - `serve.py` runs it locally and sends email.
 - `ground/detector.py` the same detector in Python, for the drone's network video later.
+- `training/` teaches the model on your own graphics card. See its README.
 - `tests/` run with `npm test`.
