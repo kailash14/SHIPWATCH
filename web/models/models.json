@@ -1,5 +1,5 @@
 {
-  "start": "drone",
+  "start": "sea",
   "startWithoutGraphics": "drone",
   "startPhoneWithoutGraphics": "tiny",
   "kind": {
@@ -9,6 +9,21 @@
     ]
   },
   "models": [
+    {
+      "id": "sea",
+      "name": "Best",
+      "note": "Sea and coastal model (RF-DETR). Finds the most ships and boats, near or far, from shore, deck or drone. Needs a graphics chip.",
+      "ship": [
+        0
+      ],
+      "bytes": 61837436,
+      "files": [
+        "sea-1d56dca6.0.bin",
+        "sea-1d56dca6.1.bin",
+        "sea-1d56dca6.2.bin",
+        "sea-1d56dca6.3.bin"
+      ]
+    },
     {
       "id": "drone",
       "name": "Drone",
@@ -24,7 +39,7 @@
     },
     {
       "id": "medium",
-      "name": "Best for side views",
+      "name": "Side views",
       "note": "Best on ships seen from shore or deck. Misses many boats seen from a drone.",
       "ship": [
         8
