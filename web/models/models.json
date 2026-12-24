@@ -1,0 +1,63 @@
+{
+  "start": "drone",
+  "startWithoutGraphics": "drone",
+  "startPhoneWithoutGraphics": "tiny",
+  "kind": {
+    "bytes": 10628365,
+    "files": [
+      "kind-80bb36a8.0.bin"
+    ]
+  },
+  "models": [
+    {
+      "id": "drone",
+      "name": "Drone",
+      "note": "For video from above. Finds the most boats, but also flags most buoys and some rocks.",
+      "ship": [
+        0
+      ],
+      "bytes": 25515012,
+      "files": [
+        "drone-cc77fde8.0.bin",
+        "drone-cc77fde8.1.bin"
+      ]
+    },
+    {
+      "id": "medium",
+      "name": "Best for side views",
+      "note": "Best on ships seen from shore or deck. Misses many boats seen from a drone.",
+      "ship": [
+        8
+      ],
+      "bytes": 25503575,
+      "files": [
+        "medium-17257e6e.0.bin",
+        "medium-17257e6e.1.bin"
+      ]
+    },
+    {
+      "id": "small",
+      "name": "Balanced",
+      "note": "Everyday photos and side views.",
+      "ship": [
+        8
+      ],
+      "bytes": 9074655,
+      "files": [
+        "small-d412a1cb.0.bin"
+      ]
+    },
+    {
+      "id": "tiny",
+      "name": "Fast",
+      "note": "For phones and slow computers. Misses many boats seen from above.",
+      "ship": [
+        8
+      ],
+      "bytes": 5151421,
+      "files": [
+        "tiny-99f8ddb8.0.bin"
+      ]
+    }
+  ]
+}

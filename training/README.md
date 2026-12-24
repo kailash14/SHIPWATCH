@@ -10,6 +10,7 @@ Needs Windows, an NVIDIA card with 4 GB or more, about 15 GB of free disk space,
 
 You can close the window at any time. Double-click again and it carries on.
 When it says Finished, the new model is `results/ship_m.onnx` and the scores are in `results/log.txt`.
+To put it in the app, run `python tools/add_model.py training/results/ship_m.onnx --name "Drone 2" --start` from the main folder.
 
 ## Pictures used
 

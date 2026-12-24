@@ -22,15 +22,50 @@ const inside = (a, b) => { // how much of the smaller box lies in the other
 };
 const gap = (a, b) =>
   Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2) / Math.max(a.w, b.w);
+// Live video is checked a few windows at a time. A ship that sits in a window left for later was not missed, just not looked at yet.
+const fits = (b, p) => b.x >= p.x && b.y >= p.y && b.x + b.w <= p.x + p.w && b.y + b.h <= p.y + p.h;
+export const wasLookedAt = (b, done = [], left = []) => done.some((p) => fits(b, p)) || !left.some((p) => fits(b, p));
+// When the camera turns, everything in view shifts together. Finds that shift: the move under which the most ships
+// land on a box of about their own size. No shift wins unless another explains at least two ships more clearly
+export function cameraShift(tracks, boxes, reach) {
+  const none = { x: 0, y: 0 };
+  if (tracks.length < 2 || boxes.length < 2 || tracks.length * boxes.length > 900) return none;
+  const mid = (b) => [b.x + b.w / 2, b.y + b.h / 2], alike = (a, b) => Math.max(a.w / b.w, b.w / a.w, a.h / b.h, b.h / a.h) < 1.7;
+  const score = (dx, dy) => { // each box may be claimed once
+    const free = new Set(boxes); let sum = 0, n = 0;
+    for (const a of tracks) {
+      let best = 0, pick;
+      for (const b of free) {
+        if (!alike(a, b)) continue;
+        const [ax, ay] = mid(a), [bx, by] = mid(b), s = 1 - Math.hypot(ax + dx - bx, ay + dy - by) / Math.max(a.w, a.h);
+        if (s > best) { best = s; pick = b; }
+      }
+      if (pick) { free.delete(pick); sum += best; n++; }
+    }
+    return [sum, n];
+  };
+  let win = none, top = score(0, 0)[0] + 0.5;
+  for (const a of tracks) for (const b of boxes) {
+    if (!alike(a, b)) continue;
+    const [ax, ay] = mid(a), [bx, by] = mid(b), x = bx - ax, y = by - ay;
+    if (Math.hypot(x, y) > reach) continue;
+    const [sum, n] = score(x, y);
+    if (n >= 2 && sum > top) { top = sum; win = { x, y }; }
+  }
+  return win;
+}
 const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
 
 export class Tracker {
   constructor(rules = {}) { this.rules = { ...DEFAULTS, ...rules }; this.reset(); }
   reset() { this.tracks = []; this.past = []; this.next = 1; }
 
-  // boxes: [{x,y,w,h,score}], frameWidth in the same units, now in seconds
-  update(boxes, frameWidth, now) {
+  // boxes: [{x,y,w,h,score}], frameWidth in the same units, now in seconds of video
+  // clock: real seconds, for ignored alerts. done, left: windows checked in this look, and those left for later
+  update(boxes, frameWidth, now, { clock = now, done, left } = {}) {
     for (const t of this.tracks) t.guess = this.where(t, now); // the drone and the ships both move between looks
+    const swing = cameraShift(this.tracks.filter((t) => now - t.seen < 2).map((t) => t.guess), boxes, frameWidth * 0.25);
+    for (const t of this.tracks) { t.guess.x += swing.x; t.guess.y += swing.y; }
     const r = this.rules, alerts = [], free = new Set(boxes);
     const pairs = [];
     for (const t of this.tracks) for (const b of boxes) {
@@ -49,7 +84,7 @@ export class Tracker {
       b.track = t; t.box = b; t.seen = now; t.looks.push(1); t.sure.push(b.faint ? 0 : 1); t.widths.push(b.w);
       if (b.score > t.best) t.best = b.score;
     }
-    for (const t of this.tracks) if (!used.has(t)) { t.looks.push(0); t.sure.push(0); }
+    for (const t of this.tracks) if (!used.has(t) && wasLookedAt(t.guess, done, left)) { t.looks.push(0); t.sure.push(0); }
     for (const b of free)
       this.tracks.push(b.track = { id: this.next++, vx: 0, vy: 0, ship: 0, boat: 0, asked: 0, box: b, first: now, seen: now, best: b.score,
         looks: [1], sure: [b.faint ? 0 : 1], widths: [b.w], level: 0, base: 0, told: 0, acked: false });
@@ -74,10 +109,10 @@ export class Tracker {
         }
         t.base = wide;
         const [level, why] = this.grade(pct, 1);
-        this.raise(t, level, why, now, alerts);
+        this.raise(t, level, why, clock, alerts);
       } else {
         const [level, why] = this.grade(pct, wide / t.base);
-        if (level > t.level) this.raise(t, level, why, now, alerts);
+        if (level > t.level) this.raise(t, level, why, clock, alerts);
       }
     }
     return alerts;
@@ -103,7 +138,7 @@ export class Tracker {
     return boat > 1.5 * ship && boat > 0.1 * looks ? 'Boat' : 'Vessel';
   }
 
-  // Call on a timer, even while the video is paused, so an ignored alert still escalates.
+  // Call on a timer with real seconds, even while the video is paused, so an ignored alert still escalates.
   escalate(now) {
     const alerts = [];
     if (!this.rules.ackSec) return alerts;

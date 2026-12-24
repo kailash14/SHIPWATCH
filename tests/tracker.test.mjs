@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { Tracker } from '../web/tracker.js';
-// detector.js loads the browser model runner, so take just the merge rule out of it
-const code = readFileSync(new URL('../web/detector.js', import.meta.url), 'utf8');
-const { merge } = await import('data:text/javascript,' + encodeURIComponent(code.slice(code.indexOf('export function merge'))));
+import { Tracker, cameraShift, wasLookedAt } from '../web/tracker.js';
+import { merge } from '../web/decode.js';
 const box = (w, x = 100, score = 0.8) => ({ x, y: 100, w, h: w / 2, score });
 const play = (t, frames, step = 0.5, from = 0) => frames.flatMap((f, i) => t.update(f, 1000, from + i * step));
 
@@ -89,4 +86,23 @@ test('a faint box never hides a clear one', () => {
   const big = box(400, 100, 0.16), small = { x: 200, y: 150, w: 60, h: 30, score: 0.8 };
   assert.deepEqual(merge([big], [small], 0.3).map((b) => b.score), [0.8]);
   assert.equal(merge([box(400, 100, 0.16)], [], 0.3)[0].faint, true);
+});
+test('boats keep their identity when the camera swings between two looks', () => {
+  const at = (dx) => [box(30, 200 + dx), { ...box(34, 420 + dx), y: 300 }, { ...box(28, 700 + dx), y: 180 }];
+  const a = play(new Tracker(), [0, 0, 90, 180, 180, 270, 360, 360].map(at));
+  assert.equal(new Set(a.map((x) => x.id)).size, 3);
+  assert.equal(a.length, 3);
+});
+test('one boat moving among still ones is not taken for a camera swing', () => {
+  const still = [box(30, 200), box(30, 500)], a = { ...box(30, 700), y: 300 }, b = { ...a, x: 760 };
+  assert.deepEqual(cameraShift([...still, a], [...still, b], 250), { x: 0, y: 0 });
+});
+test('a ship in a window left for later is not counted as missed', () => {
+  const left = [{ x: 0, y: 0, w: 400, h: 400 }], b = box(50);
+  assert.equal(wasLookedAt(b, [], left), false);
+  assert.equal(wasLookedAt(b, left, []), true);
+  assert.equal(wasLookedAt({ x: 380, y: 100, w: 100, h: 50 }, [], left), true); // fits no window: the whole picture decides
+  const run = (o) => { const t = new Tracker(); return Array.from({ length: 12 }, (_, i) => t.update(i % 4 ? [] : [box(50)], 1000, i * 0.25, i % 4 ? o : {})).flat().length; };
+  assert.equal(run({ left }), 1);
+  assert.equal(run({}), 0);
 });

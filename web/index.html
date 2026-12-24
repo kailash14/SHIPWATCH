@@ -1,22 +1,23 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Shipwatch</title>
-<meta name="claude:search" content="A ship detector that runs on the viewer's own device. Open a photo or video, or use the camera, and it boxes ships, shows a probability score and raises three levels of alert.">
+<meta name="claude:search" content="A ship detector that runs on the viewer's own device. Open a photo or video, or try the sample drone clip, and it boxes every ship and boat, shows a probability score and lists each capture. The detection model can be switched.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css"></head><body>
+<link rel="stylesheet" href="style.css"><link rel="modulepreload" href="detector.js"><link rel="modulepreload" href="decode.js"><link rel="modulepreload" href="vendor/ort.webgpu.min.mjs"></head><body>
 <header><h1>Shipwatch</h1><p id="state" role="status">Loading the ship model…</p></header>
 <main>
 <section id="watch">
   <div id="stage">
     <canvas id="view" width="960" height="540"></canvas>
-    <div id="empty"><h2>Choose something to watch</h2><p>Open a sea video or photo, or use a camera. Every ship and boat gets a box, and a voice tells you. Nothing leaves this device.</p><progress id="bar" max="1" value="0"></progress></div>
+    <div id="empty"><h2>Choose something to watch</h2><p>Open a sea video or photo, or try the sample drone clip. Every ship and boat gets a box. Nothing leaves this device.</p><progress id="bar" max="1" value="0"></progress></div>
     <div id="alert" role="alertdialog" aria-labelledby="alert-title" hidden>
       <h2 id="alert-title"></h2><p id="alert-text"></p>
       <div><button id="yes" class="main">Correct</button><button id="no">Wrong</button><a id="mail" class="button" target="_blank" rel="noopener">Write email</a></div>
     </div>
   </div>
+  <input id="seek" type="range" min="0" max="0" step="0.05" value="0" aria-label="Place in the video" hidden>
   <div id="controls">
-    <button id="camera" class="main">Use camera</button>
-    <label class="button" for="file">Open photo or video</label><input id="file" class="pick" type="file" accept="image/*,video/*">
+    <label class="button main" for="file">Open photo or video</label><input id="file" class="pick" type="file" accept="image/*,video/*,.mkv,.avi,.mts">
+    <button id="sample">Try the sample clip</button><button id="camera">Use camera</button>
     <label class="button" for="snap" id="snap-label" hidden>Take photo</label><input id="snap" class="pick" type="file" accept="image/*" capture="environment">
     <button id="pause" disabled>Pause</button><button id="stop" disabled>Stop</button>
     <p id="speed"></p>
@@ -24,24 +25,27 @@
   <p id="error" role="alert" hidden></p>
 </section>
 <aside>
-  <h2>Settings</h2>
+  <h2>Model</h2>
+  <div class="set"><label for="model">Finds ships with</label><select id="model"></select><p id="note"></p></div>
+  <label class="button" for="weights">Try a model file</label><input id="weights" class="pick" type="file" accept=".onnx">
   <div class="set"><label for="min">Ship probability needed <output id="min-out"></output></label><input id="min" type="range" min="10" max="90" step="5" value="30"><p>Lower finds more ships but gives more false alerts.</p></div>
-  <div class="set two"><label>Seconds before alerting<input id="confirmSec" type="number" min="0" max="30" step="0.5" value="1"></label><label>Escalate if ignored (seconds, 0 is off)<input id="ackSec" type="number" min="0" max="3600" value="0"></label>
-  <label>Level 2 at % of width<input id="nearPct" type="number" min="1" max="100" value="25"></label><label>Level 3 at % of width<input id="veryNearPct" type="number" min="1" max="100" value="50"></label></div>
-  <label class="tick"><input id="hold" type="checkbox"> Stop the video when a ship is found</label>
-  <label class="tick"><input id="far" type="checkbox"> Look for small, distant ships (slower)</label>
-  <label class="tick"><input id="turned" type="checkbox"> Look sideways too, for drone views (2x slower)</label>
-  <label class="tick"><input id="faint" type="checkbox" checked> Keep checking faint ones, and alert if they stay 4 seconds</label>
-  <label class="tick"><input id="tilted" type="checkbox"> Check tilted video too (slower, photos always do this)</label>
-  <label class="tick"><input id="voice" type="checkbox" checked> Say “Ship detected”, “Boat detected”, or “Vessel detected” when unsure</label>
-  <label class="tick"><input id="sound" type="checkbox"> Siren as well</label>
+  <label class="tick"><input id="far" type="checkbox" checked> Look for small, distant ships</label>
+  <label class="tick"><input id="slower" type="checkbox" checked> Slow the video down if this device cannot keep up</label>
+  <label class="tick"><input id="voice" type="checkbox" checked> Say what was detected</label>
   <button id="try">Test the voice</button>
-  <div class="set"><label for="model">Model</label><select id="model"><option value="medium">Best, for laptops</option><option value="drone">Drone, on trial</option><option value="small">Balanced</option><option value="tiny">Fast, for phones</option></select></div>
+  <details><summary>Alert rules</summary>
+    <div class="two"><label>Seconds before alerting<input id="confirmSec" type="number" min="0" max="30" step="0.5" value="1"></label><label>Escalate if ignored (seconds, 0 is off)<input id="ackSec" type="number" min="0" max="3600" value="0"></label>
+    <label>Level 2 at % of width<input id="nearPct" type="number" min="1" max="100" value="25"></label><label>Level 3 at % of width<input id="veryNearPct" type="number" min="1" max="100" value="50"></label></div>
+    <label class="tick"><input id="hold" type="checkbox"> Stop the video when a ship is found</label>
+    <label class="tick"><input id="faint" type="checkbox" checked> Keep checking faint ones, and alert if they stay 4 seconds</label>
+    <label class="tick"><input id="turned" type="checkbox"> Look sideways too</label>
+    <label class="tick"><input id="tilted" type="checkbox"> Check tilted video too (photos always do this)</label>
+    <label class="tick"><input id="sound" type="checkbox"> Siren as well</label></details>
   <details><summary>Who gets the email</summary>
     <label>Level 1, operator<input id="mail1" type="email" multiple placeholder="operator@example.com"></label>
     <label>Level 2, supervisor<input id="mail2" type="email" multiple placeholder="supervisor@example.com"></label>
     <label>Level 3, senior officers<input id="mail3" type="email" multiple placeholder="a@example.com, b@example.com"></label>
     <p id="mail-note"></p></details>
 </aside>
-<section id="log"><h2>Alerts</h2><p id="none">Nothing found yet.</p><ol id="list"></ol></section>
-</main><script type="module" src="app.js"></script></body></html>
+<section id="log"><h2>Captured</h2><p id="none">Nothing found yet.</p><ol id="list"></ol></section>
+</main><footer>Sample clip: MOBDrone, CC BY 4.0. A person must check every alert.</footer><script type="module" src="app.js"></script></body></html>
