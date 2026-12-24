@@ -1,6 +1,7 @@
 name: Android app
 on:
   push: { branches: [main] }
+  pull_request:
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
@@ -12,11 +13,14 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4 # fewer downloads, so Maven Central is less likely to refuse with "too many requests"
+        with: { path: "~/.gradle/caches\n~/.gradle/wrapper", key: "gradle-${{ hashFiles('package-lock.json') }}" }
       - run: npm ci
       - run: npm test
       - run: npm run android
       - run: cd android && ./gradlew assembleDebug --no-daemon
       - name: Put the APK on the "latest" release page
+        if: github.event_name != 'pull_request'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk Shipwatch.apk
