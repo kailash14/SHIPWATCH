@@ -3,10 +3,17 @@ Shipwatch application code: owned by its authors. All rights reserved.
 Third-party parts, used under their own licences:
 - YOLOX and its pretrained weights, Copyright Megvii Inc., Apache License 2.0 (licenses/Apache-2.0.txt).
   https://github.com/Megvii-BaseDetection/YOLOX - weights stored in 8 bits and split into parts, otherwise unchanged.
+- RF-DETR Medium, Copyright Roboflow, Apache License 2.0. https://github.com/roboflow/rf-detr
+  web/models/best-*: average of the original weights and our own training of its decision part, stored in 8 bits.
+- DINOv2 ViT-S/14, Copyright Meta Platforms, Apache License 2.0. https://github.com/facebookresearch/dinov2
+  web/models/second-*: used unchanged under a small layer of our own, together with the EfficientNet-B0 below, stored in 8 bits.
+- Pictures those two learned from: WUTDet (MIT); WSODD, Zhou et al., Front. Neurorobot. 2021 (CC BY 4.0); ABOships, Iancu et al., Remote Sens. 2021 (CC BY 4.0);
+  Aerial Vessels Detection and Aerial Water Buoys, KIOS, University of Cyprus (CC BY 4.0); SeaDronesSee (CC0); MOBDrone, shark detection and tracking,
+  boats_detactions and fishing boat (CC BY 4.0, see training/README.md); COCO 2017 and PASCAL VOC (photos under their Flickr licences). Some buoys were drawn by us.
 - ONNX Runtime Web, Copyright Microsoft Corporation, MIT License. https://github.com/microsoft/onnxruntime
 - Capacitor, Copyright Drifty Co., MIT License. https://github.com/ionic-team/capacitor
 - EfficientNet-B0 weights from timm (PyTorch Image Models), Copyright Ross Wightman, Apache License 2.0.
-  https://github.com/huggingface/pytorch-image-models - trained on ImageNet; scores folded into ship and boat, weights stored in 16 bits.
+  https://github.com/huggingface/pytorch-image-models - trained on ImageNet; scores folded into ship and boat, part of web/models/second-*.
 - Spoken recordings in web/voice were made with eSpeak NG. The program itself is not included.
 - web/models/drone-*: average of the YOLOX-M weights and our own training from them, stored in 8 bits.
   Trained on the pictures listed in training/README.md, with their licences and credits. SeaDronesSee and LVIS were not used in this version.

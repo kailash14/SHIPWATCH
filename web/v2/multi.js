@@ -3,6 +3,7 @@
 // Each camera has its own preview, its own folder, and saves a picture only when a boat is seen.
 import { Engine, within } from './engine.js';
 import { Tracker } from './tracker.js';
+import { weigh } from './decode.js';
 
 const $ = (id) => document.getElementById(id);
 const now = () => performance.now() / 1000;
@@ -40,7 +41,7 @@ async function loadModel() {
   try {
     const e = await Engine.start(spec, { processorOnly: !graphics, progress: () => {} });
     if (mine !== loading) return e.end();
-    engine = e; say('Ready. Press “Add a camera”.'); $('speed').textContent = `Runs on this device's ${e.device}`;
+    engine = e; e.weights = spec.weigh; say('Ready. Press “Add a camera”.'); $('speed').textContent = `Runs on this device's ${e.device}`;
     e.naming = e.loadKind(book.kind).catch(() => {}).then(() => e.forget([...book.models, book.kind].flatMap((m) => m.files)));
     if (!running) schedule();
   } catch (e) { if (mine === loading) { say('Model did not load'); fail(`The ship model could not start. ${e.message}`); } }
@@ -110,17 +111,18 @@ async function look(c) {
     const W = Math.round(v.videoWidth * k), H = Math.round(v.videoHeight * k);
     const clean = draw2(v, W, H);                 // a clean copy of the picture, for saving
     const bmp = await createImageBitmap(clean);
-    const seen = await within(LIMIT, e.look(bmp, W, H, { sure: min(), budget: 250, far: true }), 'A camera check took too long.');
+    const seen = await within(LIMIT, e.look(bmp, W, H, { sure: e.weights ? e.weights.clear : min(), faint: e.weights ? e.weights.floor : 0, budget: 250, far: true }), 'A camera check took too long.');
     if (e !== engine) return;
+    const w = e.names && e.weights; c.tracker.rules.min = min(); c.tracker.rules.weigh = w ? (b, none) => weigh(w, b, none) : null;
     const found = c.tracker.update(seen.boxes, W, t0, { clock: now(), done: seen.done, left: seen.left });
     if (e.names) {
       await e.naming;
-      const ask = [...new Set([...found.map((a) => a.track), ...c.tracker.tracks.filter((t) => t.seen === t0 && t.asked < 3)])].slice(0, 4);
+      const ask = [...new Set([...found.map((a) => a.track), ...c.tracker.tracks.filter((t) => t.seen === t0 && t.asked < 3)])].slice(0, w ? 8 : 4);
       const votes = ask.length ? await e.kind(ask.map((t) => t.box)) : [];
       ask.forEach((t, i) => c.tracker.vote(t, ...votes[i]));
     }
     c.W = W; c.H = H; c.seen = t0;
-    c.boxes = seen.boxes.map((b) => ({ ...b, kind: b.track && (b.track.level || b.track.asked) ? Tracker.kind(b.track) : 'Vessel' }));
+    c.boxes = seen.boxes.filter((b) => b.score >= min()).map((b) => ({ ...b, kind: b.track && (b.track.level || b.track.asked) ? Tracker.kind(b.track) : 'Vessel' }));
     paint(c, clean);
     for (const a of found) await saveFrame(c, clean, W, H, a);
     c.rate = c.rate ? c.rate * 0.7 + 0.3 / (now() - t0) : 1 / (now() - t0);

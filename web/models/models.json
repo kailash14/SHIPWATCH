@@ -1,17 +1,39 @@
 {
-  "start": "drone",
+  "start": "best",
   "startWithoutGraphics": "drone",
   "startPhoneWithoutGraphics": "tiny",
   "kind": {
-    "bytes": 10628365,
+    "bytes": 27558062,
     "files": [
-      "kind-80bb36a8.0.bin"
+      "second-a9b3ddc0.0.bin",
+      "second-a9b3ddc0.1.bin"
     ]
   },
   "models": [
     {
+      "id": "best",
+      "name": "Best",
+      "note": "Finds the most ships and boats, near or far, from the side or from a drone. Needs a graphics chip.",
+      "ship": [
+        9
+      ],
+      "bytes": 32620436,
+      "files": [
+        "best-0ab8c53b.0.bin",
+        "best-0ab8c53b.1.bin"
+      ],
+      "weigh": {
+        "clear": 0.4,
+        "floor": 0.15,
+        "score": 1.453,
+        "none": -0.75,
+        "sureNone": -0.528,
+        "base": -0.546
+      }
+    },
+    {
       "id": "drone",
-      "name": "Drone",
+      "name": "Drone (older)",
       "note": "For video from above. Finds the most boats, but also flags most buoys and some rocks.",
       "ship": [
         0
@@ -24,7 +46,7 @@
     },
     {
       "id": "medium",
-      "name": "Best for side views",
+      "name": "Side views (older)",
       "note": "Best on ships seen from shore or deck. Misses many boats seen from a drone.",
       "ship": [
         8

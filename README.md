@@ -58,20 +58,36 @@ PASCAL VOC 2007 test photos at a 40% threshold: 172 with boats, 60 to 150 withou
 | --- | --- | --- | --- | --- | --- |
 | Fast (YOLOX-Tiny) | 5 MB | 89% | 20% | 58% | 0.09 s |
 | Balanced (YOLOX-S) | 9 MB | 91% | 43% | 74% | 0.2 s |
-| Best for side views (YOLOX-M), "Best" below | 26 MB | 95% | 67% | 85% | 0.5 s |
+| Best for side views (YOLOX-M), "Side views" below | 26 MB | 95% | 67% | 85% | 0.5 s |
 | YOLO26x, for reference, not included | 223 MB | 95% | 74% | 94% | 1.4 s |
 
-At the app's 30% setting the Best model finds 96.5% of the daylight photos (166 of 172) with no false alerts in 150. Of the six it misses, one is a boat at sea;
+At the app's 30% setting the Side views model finds 96.5% of the daylight photos (166 of 172) with no false alerts in 150. Of the six it misses, one is a boat at sea;
 the rest are boats on land, in a museum or behind a car windscreen.
 
-The app also scans six zoomed-in windows to find small, distant ships. On a real drone video it raised the Best model from 8 to 14 boats in the first frame.
+The app also scans six zoomed-in windows to find small, distant ships. On a real drone video it raised the Side views model from 8 to 14 boats in the first frame.
 Boats seen from above and behind are still often missed.
+
+## Best model (24 December 2026)
+
+The app opens with "Best": RF-DETR Medium, half original and half our own training. A second look (DINOv2 and EfficientNet-B0) then checks each box. It names ships and boats, and lowers the score of buoys, swimmers and rocks.
+Scores at 30%, with the zoomed-in windows. No test picture was used for training. Drone and Side views are the older models.
+
+| Test | Best | Drone | Side views |
+| --- | --- | --- | --- |
+| 50-picture boat test, boats found | 52 of 56 | 52 | 31 |
+| Same, buoys called boats | 4 of 10 | 10 | 7 |
+| Same, surfers or empty sea called boats | 5 of 8 | 3 | 1 |
+| 50-picture ship test, big ships found | 63 of 66 | 58 | 61 |
+| Same, small ones found | 13 of 13 | 13 | 13 |
+| Same, pictures with no ship but an alarm | 1 of 10 | 4 | 0 |
+
+It still calls some surfers and a few buoys boats. Without a graphics chip it needs several seconds a look, so the app then opens with Drone.
 
 ## Drone model
 
-The app opens with "Drone", which is half YOLOX-M and half our own training on drone pictures. Scores at 30%, with the zoomed-in windows:
+"Drone" is half YOLOX-M and half our own training on drone pictures. Scores at 30%, with the zoomed-in windows:
 
-| Test | Best | Drone |
+| Test | Side views | Drone |
 | --- | --- | --- |
 | Boats boxed at each look, 2 drone clips kept out of training | 51% | 91% |
 | 50-picture boat test, boats found | 31 of 56 | 52 of 56 |
@@ -83,7 +99,7 @@ It flags most buoys, and some rocks, as boats. "Keep checking faint ones" raised
 
 On the sample clip, on a 4-core computer with no graphics chip, the app drew a box on about 150 of 195 labelled boats, with 2 or 3 boxes on something else.
 
-Ship or boat is decided by a second small model (EfficientNet-B0). On 83 test crops labelled by eye it named 11 of 12 ships and 69 of 71 boats correctly.
+Ship or boat is decided by the second look. On 600 separate crops it named 474 correctly; the older one named 435.
 
 ## Files
 
