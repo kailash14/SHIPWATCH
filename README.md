@@ -69,12 +69,12 @@ PASCAL VOC 2007 test photos at a 40% threshold: 172 with boats, 60 to 150 withou
 At the app's 30% setting the Best model finds 96.5% of the daylight photos (166 of 172) with no false alerts in 150. Of the six it misses, one is a boat at sea;
 the rest are boats on land, in a museum or behind a car windscreen.
 
-"Look for small, distant ships" also scans six zoomed-in windows. On a real drone video it raised the Best model from 8 to 14 boats in the first frame.
+The app also scans six zoomed-in windows to find small, distant ships. On a real drone video it raised the Best model from 8 to 14 boats in the first frame.
 Boats seen from above and behind are still often missed.
 
 ## Drone model
 
-The app opens with "Drone", which is half YOLOX-M and half our own training on drone pictures. Scores at 30%, with "Look for small, distant ships" on:
+The app opens with "Drone", which is half YOLOX-M and half our own training on drone pictures. Scores at 30%, with the zoomed-in windows:
 
 | Test | Best | Drone |
 | --- | --- | --- |

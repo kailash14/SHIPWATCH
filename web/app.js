@@ -14,7 +14,7 @@ let engine, source, run = 0, held = false, open = null, waiting = [], canSend = 
 const tracker = new Tracker();
 
 // ---------- settings, remembered on this device ----------
-const FIELDS = ['min', 'confirmSec', 'ackSec', 'nearPct', 'veryNearPct', 'hold', 'far', 'turned', 'tilted', 'faint', 'slower', 'voice', 'sound', 'mail1', 'mail2', 'mail3'];
+const FIELDS = ['min', 'confirmSec', 'ackSec', 'nearPct', 'veryNearPct', 'hold', 'turned', 'tilted', 'faint', 'sound', 'mail1', 'mail2', 'mail3'];
 let saved = {};
 try {
   saved = JSON.parse(localStorage.getItem('shipwatch3') || 'null');
@@ -26,7 +26,7 @@ for (const f of FIELDS) {
   if (f in saved) e[key] = saved[f];
   e.addEventListener('input', () => {
     saved[f] = e[key]; keep(); apply();
-    if (['min', 'far', 'turned', 'tilted', 'faint', 'nearPct', 'veryNearPct', 'confirmSec'].includes(f)) recheck();
+    if (['min', 'turned', 'tilted', 'faint', 'nearPct', 'veryNearPct', 'confirmSec'].includes(f)) recheck();
   });
 }
 function apply() {
@@ -262,7 +262,7 @@ async function loop(mine) {
   }
 }
 function pace(v, rate) { // how fast the scout may run and still be checked often enough
-  const want = $('slower').checked ? Math.max(0.0625, Math.min(1, rate / ENOUGH)) : 1;
+  const want = Math.max(0.0625, Math.min(1, rate / ENOUGH));
   if (want === 1 ? v.playbackRate !== 1 : Math.abs(want / v.playbackRate - 1) > 0.15) v.playbackRate = want;
   return v.playbackRate;
 }
@@ -270,7 +270,7 @@ const LIMIT = 30; // seconds for one check; a photo gets three times as long
 async function check(e, W, H, { budget = 0, tilted, faint }) { // faint: also keep an eye on anything half as sure
   const sure = $('min').value / 100, limit = budget ? LIMIT : 3 * LIMIT;
   try {
-    return await within(limit, e.look(await createImageBitmap(buffer), W, H, { sure, faint: faint ? sure / 2 : 0, budget, far: $('far').checked, turned: $('turned').checked, tilted }),
+    return await within(limit, e.look(await createImageBitmap(buffer), W, H, { sure, faint: faint ? sure / 2 : 0, budget, far: true, turned: $('turned').checked, tilted }),
       `The check took over ${limit} seconds, so it was stopped. Choose a smaller model, then open the photo or video again.`);
   } catch (err) { if (e !== engine) throw err; loadModel(true); throw err.late ? err : new Error(`Detection stopped working: ${err.message} Open the photo or video again.`); }
 }
@@ -361,7 +361,7 @@ function raise(a, src = null, W = 0, H = 0) {
   a.kind ||= Tracker.kind(a.track);
   if (a.track) { a.count = (source?.show ? boxesAt(clock()) : shown(clock())).length; if (!a.track.counted) { a.track.counted = true; counted[a.kind]++; } }
   a.time = new Date(); a.photo ||= src ? snap(a, src, W, H) : view.toDataURL('image/jpeg', 0.8); a.row = addRow(a);
-  if ($('voice').checked) announce(a.kind, a.level);
+  announce(a.kind, a.level);
   if ($('sound').checked) siren(a.level);
   send(a);
   if (source?.video && !$('hold').checked) { say(title(a)); return; } // keep watching; the list below holds the record
@@ -397,10 +397,6 @@ function addRow(a) {
   img.src = a.photo; img.alt = `${title(a)} at ${a.time.toLocaleTimeString()}`;
   b.textContent = `${title(a)}, ${pct(a.score)}`; t.textContent = `${a.at === undefined ? a.time.toLocaleString() : `At ${stamp(a.at)} in the video`}, level ${a.level}, ${a.why}`; s.textContent = source?.still || $('hold').checked ? 'Waiting for an answer' : '';
   box.append(b, t, s); li.append(img, box); $('list').prepend(li);
-  if (a.at !== undefined) { // press a capture to go back to that moment
-    const go = document.createElement('button'), mine = run; go.textContent = 'Go to this moment'; box.append(go);
-    go.onclick = () => { say('Paused'); if (mine !== run) return fail('That video is closed. Open it again to go back to this moment.'); hold(); jump(a.at); $('stage').scrollIntoView({ block: 'nearest' }); };
-  }
   while ($('list').children.length > 200) $('list').lastChild.remove();
   return s;
 }

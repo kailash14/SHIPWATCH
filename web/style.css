@@ -20,7 +20,7 @@ aside{background:var(--land);border-radius:10px;padding:16px;display:grid;gap:14
 label{font-size:15px}output{float:right;font-weight:700}input[type=range]{width:100%;height:32px;accent-color:var(--hot)}
 input:not([type=range],[type=checkbox],[type=file]),select{font:inherit;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sea);color:var(--ink);margin-top:4px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}.tick{display:flex;gap:10px;align-items:center;min-height:32px}.tick input{width:22px;height:22px;accent-color:var(--hot)}
-#seek{width:100%;height:32px;margin-top:8px;accent-color:var(--hot)}#list button{margin-top:8px}aside .button,aside>button{justify-self:start}footer{max-width:1280px;margin:auto;padding:0 20px 24px;font-size:14px;color:var(--soft)}
+#seek{width:100%;height:32px;margin-top:8px;accent-color:var(--hot)}aside .button,aside>button{justify-self:start}footer{max-width:1280px;margin:auto;padding:0 20px 24px;font-size:14px;color:var(--soft)}
 summary{cursor:pointer;min-height:32px;font-weight:600}details label{display:block;margin-top:10px}details p{margin-top:10px}
 #log{grid-column:1/-1}#list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:14px}
 #list li{background:var(--land);border-radius:10px;overflow:hidden}#list img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#06161d}#list div{padding:10px 12px}#list b{display:block}#list span{font-size:14px;color:var(--soft);display:block}
