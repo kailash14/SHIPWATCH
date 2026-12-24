@@ -51,7 +51,7 @@ $('add').onclick = async () => {
   if (!navigator.mediaDevices?.getDisplayMedia) return fail('This browser cannot record a tab. Use Chrome or Edge on a computer, on the real page — not the small preview box.');
   let stream;
   try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10 }, audio: false }); }
-  catch (e) { return fail(e.name === 'NotAllowedError' ? '' : e.message); } // cancelled: say nothing
+  catch (e) { return fail(whyNot(e)); }
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true });
   video.srcObject = stream; await video.play();
   const c = { id: nextId++, stream, video, tracker: new Tracker(), saveDir: null, saved: 0, saveLog: {}, rate: 0, busy: false, boxes: [], W: 0, H: 0, seen: 0 };
@@ -59,6 +59,16 @@ $('add').onclick = async () => {
   panel(c); cams.push(c); fail('');
 };
 
+// Why a tab could not be shared, in words the person can act on
+function whyNot(e) {
+  const mac = /Mac/.test(navigator.platform || '') || /Macintosh|Mac OS X/.test(navigator.userAgent);
+  if (e.name === 'NotAllowedError' && /system/i.test(e.message || ''))
+    return mac ? 'Your Mac is not letting Chrome record the screen. Open System Settings > Privacy & Security > Screen & System Audio Recording, turn on Google Chrome, then quit Chrome completely (Cmd+Q) and open it again.'
+      : 'Your computer is not letting the browser record the screen. Allow screen recording for it in the system settings, then restart the browser.';
+  if (e.name === 'NotAllowedError') return 'No tab was shared. Press “Add a camera” again, choose the “Chrome Tab” section, pick the tab showing the camera, and press Share.';
+  if (e.name === 'NotReadableError') return mac ? 'Chrome could not start the recording. On a Mac this usually means screen recording is not allowed yet: see System Settings > Privacy & Security > Screen & System Audio Recording, then restart Chrome.' : `The recording could not start: ${e.message}`;
+  return `The recording could not start: ${e.message}`;
+}
 function panel(c) {
   const box = document.createElement('section'); box.className = 'cam'; box.id = `cam${c.id}`;
   box.innerHTML = `<canvas></canvas>
