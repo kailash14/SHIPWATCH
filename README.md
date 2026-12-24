@@ -19,6 +19,11 @@ Settings > System > Display > Graphics: add Chrome or Edge, then set it to High 
 
 For automatic email, copy `email.example.json` to `email.json` and fill it in. Never commit `email.json`; it holds a password.
 
+## Share a demo link
+
+GitHub can serve the app at https://kailash14.github.io/SHIPWATCH/ for laptops and phones. Anyone with the link can open it; videos they open stay on their own device.
+Turn it on once: repository **Settings > Pages > Source > GitHub Actions**, then **Actions > Demo page > Run workflow**. After that, every push to `main` updates it.
+
 ## Android
 
 Download `Shipwatch.apk` from the [latest build](https://github.com/kailash14/SHIPWATCH/releases/tag/latest) on the phone and open it. Android will ask you to allow the install.
