@@ -29,9 +29,6 @@
   <div class="set"><label for="model">Finds ships with</label><select id="model"></select><p id="note"></p></div>
   <label class="button" for="weights">Try a model file</label><input id="weights" class="pick" type="file" accept=".onnx">
   <div class="set"><label for="min">Ship probability needed <output id="min-out"></output></label><input id="min" type="range" min="10" max="90" step="5" value="30"><p>Lower finds more ships but gives more false alerts.</p></div>
-  <label class="tick"><input id="far" type="checkbox" checked> Look for small, distant ships</label>
-  <label class="tick"><input id="slower" type="checkbox" checked> Slow the video down if this device cannot keep up</label>
-  <label class="tick"><input id="voice" type="checkbox" checked> Say what was detected</label>
   <button id="try">Test the voice</button>
   <details><summary>Alert rules</summary>
     <div class="two"><label>Seconds before alerting<input id="confirmSec" type="number" min="0" max="30" step="0.5" value="1"></label><label>Escalate if ignored (seconds, 0 is off)<input id="ackSec" type="number" min="0" max="3600" value="0"></label>
