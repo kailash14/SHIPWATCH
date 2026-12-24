@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Shipwatch v2</title>
+<meta name="claude:search" content="Watch several sea-camera tabs at once in one browser tab. Each camera gets its own preview with boxes around ships and boats, and saves a picture to its own folder only when a vessel appears, for collecting training footage. A test version of Shipwatch.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="detector.js"><link rel="modulepreload" href="decode.js"><link rel="modulepreload" href="../vendor/ort.webgpu.min.mjs">
+</head><body>
+<header><h1>Shipwatch <span class="tag">v2 · several cameras</span></h1><p id="state" role="status">Loading the ship model…</p></header>
+<main>
+<section id="top">
+  <div id="controls">
+    <button id="add" class="main">Add a camera</button>
+    <label class="inline" for="model">Model <select id="model"></select></label>
+    <label class="inline" for="min">Ship probability <output id="min-out"></output><input id="min" type="range" min="10" max="90" step="5" value="30"></label>
+    <p id="speed"></p>
+  </div>
+  <p id="note"></p>
+  <p id="error" role="alert" hidden></p>
+  <p id="how">Open each sea camera in its own Chrome tab. Press <b>Add a camera</b>, choose that tab, then <b>Choose folder</b> for it. A picture is saved to that folder only when a ship or boat is seen. Keep this tab in front while it runs.</p>
+</section>
+<section id="cams"></section>
+<p id="empty">No cameras yet. Press <b>Add a camera</b> and pick a Chrome tab that is showing a sea camera.</p>
+</main>
+<footer>Everything runs on this device. A person must check every alert. Shipwatch v2, a test version.</footer>
+<script type="module" src="multi.js"></script></body></html>
