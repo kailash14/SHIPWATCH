@@ -5,15 +5,10 @@
   "type": "module",
   "scripts": {
     "start": "python3 serve.py",
-    "test": "node --test",
-    "android": "node android-setup.mjs"
+    "test": "node --test"
   },
   "dependencies": {
-    "@capacitor/android": "^8.7.1",
-    "@capacitor/core": "^8.7.1",
     "onnxruntime-web": "^1.31.1"
   },
-  "devDependencies": {
-    "@capacitor/cli": "^8.7.1"
-  }
+  "devDependencies": {}
 }
