@@ -24,6 +24,12 @@ For automatic email, copy `email.example.json` to `email.json` and fill it in. N
 GitHub serves the app at https://kailash14.github.io/SHIPWATCH/ for a computer browser (Chrome or Edge). This is a desktop tool; there is no phone app. Anyone with the link can open it; videos they open stay on their own device.
 Turn it on once: repository **Settings > Pages > Source > GitHub Actions**, then **Actions > Demo page > Run workflow**. After that, every push to `main` updates it.
 
+## Install as an app (works offline)
+
+Open the link once with internet, then install it: in Chrome or Edge press the install icon in the address bar (on a phone, "Add to Home screen"). After that it opens from its own icon and **works with no internet** — the page and the model are kept on the device. Load each model you want offline once while connected, so it is saved. A machine that has never opened the app online still needs that first connection.
+
+For a fully offline machine that never goes online, use the downloaded copy with `serve.py` instead (see above).
+
 ## Change the model
 
 - **Try one:** press **Try a model file** in the app and pick an `.onnx` file. It is used until you close the page.

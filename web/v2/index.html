@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>Shipwatch v2</title>
 <meta name="claude:search" content="Watch several sea-camera tabs at once in one browser tab. Each camera gets its own preview with boxes around ships and boats, and saves a picture to its own folder only when a vessel appears, for collecting training footage. A test version of Shipwatch.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0d2833"><link rel="apple-touch-icon" href="../icon-192.png">
 <link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="detector.js"><link rel="modulepreload" href="decode.js"><link rel="modulepreload" href="../vendor/ort.webgpu.min.mjs">
 </head><body>
 <header><h1>Shipwatch <span class="tag">v2 · several cameras</span></h1><p id="state" role="status">Loading the ship model…</p></header>
@@ -22,4 +22,4 @@
 <p id="empty">No cameras yet. Press <b>Add a camera</b> and pick a Chrome tab that is showing a sea camera.</p>
 </main>
 <footer>Everything runs on this device. A person must check every alert. Shipwatch v2, a test version.</footer>
-<script type="module" src="multi.js"></script></body></html>
+<script type="module" src="multi.js"></script><script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("../sw.js").catch(()=>{}));</script></body></html>
