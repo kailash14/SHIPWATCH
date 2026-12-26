@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Shipwatch v2</title>
-<meta name="claude:search" content="Watch several sea-camera tabs at once in one browser tab. Each camera gets its own preview with boxes around ships and boats, and saves a picture to its own folder only when a vessel appears, for collecting training footage. A test version of Shipwatch.">
+<meta name="claude:search" content="Watch several sea-camera tabs at once in one browser tab. Each camera gets its own preview with boxes around ships and boats, and saves a picture to its own folder only when a vessel appears, for collecting training footage. Always-on: best model and all checks on, no settings to choose. A test version of Shipwatch.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0d2833"><link rel="apple-touch-icon" href="../icon-192.png">
 <link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="detector.js"><link rel="modulepreload" href="decode.js"><link rel="modulepreload" href="../vendor/ort.webgpu.min.mjs">
@@ -10,8 +10,6 @@
 <section id="top">
   <div id="controls">
     <button id="add" class="main">Add a camera</button>
-    <label class="inline" for="model">Model <select id="model"></select></label>
-    <label class="inline" for="min">Ship probability <output id="min-out"></output><input id="min" type="range" min="10" max="90" step="5" value="30"></label>
     <p id="speed"></p>
   </div>
   <p id="note"></p>

@@ -3,7 +3,7 @@
 // Each camera has its own preview, its own folder, and saves a picture only when a boat is seen.
 import { Engine, within } from './engine.js';
 import { Tracker } from './tracker.js';
-import { weigh } from './decode.js';
+import { weigh, DEFAULTS, settingsFrom } from './decode.js';
 
 const $ = (id) => document.getElementById(id);
 const now = () => performance.now() / 1000;
@@ -11,31 +11,27 @@ const pct = (s) => `${Math.round(s * 100)}%`;
 const COLOR = { Ship: '#e0218a', Boat: '#0b7fd1', Vessel: '#7a5cc8', Possible: '#5f6b76' };
 const LIMIT = 30;
 
-let engine, book, graphics = null, loading = 0;
+let engine, book, graphics = null, loading = 0, SET = { ...DEFAULTS };
 const cams = [];
 let nextId = 1;
 
 const say = (t) => { $('state').textContent = t; };
 const fail = (t) => { $('error').textContent = t || ''; $('error').hidden = !t; };
-const min = () => +$('min').value / 100;
 
 // ---------- models (shared by every camera) ----------
 async function boot() {
   try {
+    const sj = fetch('../settings.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const list = fetch('../models/models.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('models.json is missing.'); return r.json(); });
     graphics = await navigator.gpu?.requestAdapter().catch(() => null);
+    SET = settingsFrom(await sj);
     book = await list;
   } catch (e) { say('Not ready'); return fail(`The list of models could not be read. ${e.message}`); }
-  const first = graphics ? book.start : book.startWithoutGraphics;
-  $('model').replaceChildren(...book.models.map((m) => new Option(`${m.name}, ${Math.round(m.bytes / 1e6)} MB`, m.id)));
-  $('model').value = first;
-  $('model').onchange = loadModel;
-  $('min').oninput = () => { $('min-out').value = `${$('min').value}%`; };
-  $('min-out').value = `${$('min').value}%`;
   await loadModel();
 }
 async function loadModel() {
-  const mine = ++loading, spec = book.models.find((m) => m.id === $('model').value);
+  const mine = ++loading, phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+  const id = graphics ? book.start : phone ? book.startPhoneWithoutGraphics : book.startWithoutGraphics, spec = book.models.find((m) => m.id === id);
   engine?.end(); engine = null;
   say('Loading the ship model…'); $('note').textContent = spec.note || ''; fail('');
   try {
@@ -121,9 +117,9 @@ async function look(c) {
     const W = Math.round(v.videoWidth * k), H = Math.round(v.videoHeight * k);
     const clean = draw2(v, W, H);                 // a clean copy of the picture, for saving
     const bmp = await createImageBitmap(clean);
-    const seen = await within(LIMIT, e.look(bmp, W, H, { sure: e.weights ? e.weights.clear : min(), faint: e.weights ? e.weights.floor : 0, budget: 250, far: true }), 'A camera check took too long.');
+    const seen = await within(LIMIT, e.look(bmp, W, H, { sure: e.weights ? e.weights.clear : SET.fallbackLevel, faint: e.weights ? e.weights.floor : 0, budget: e.device === 'graphics chip' ? 0 : 250, far: true }), 'A camera check took too long.');
     if (e !== engine) return;
-    const w = e.names && e.weights; c.tracker.rules.min = min(); c.tracker.rules.weigh = w ? (b, none) => weigh(w, b, none) : null;
+    const w = e.names && e.weights; c.tracker.rules.min = SET.level; c.tracker.rules.weigh = w ? (b, none) => weigh(w, b, none) : null;
     const found = c.tracker.update(seen.boxes, W, t0, { clock: now(), done: seen.done, left: seen.left });
     if (e.names) {
       await e.naming;
@@ -132,7 +128,8 @@ async function look(c) {
       ask.forEach((t, i) => c.tracker.vote(t, ...votes[i]));
     }
     c.W = W; c.H = H; c.seen = t0;
-    c.boxes = seen.boxes.filter((b) => b.score >= min()).map((b) => ({ ...b, kind: b.track && (b.track.level || b.track.asked) ? Tracker.kind(b.track) : 'Vessel' }));
+    const thr = e.weights ? SET.level : SET.fallbackLevel;
+    c.boxes = seen.boxes.filter((b) => b.score >= thr).map((b) => ({ ...b, kind: b.track && (b.track.level || b.track.asked) ? Tracker.kind(b.track) : 'Vessel' }));
     paint(c, clean);
     for (const a of found) await saveFrame(c, clean, W, H, a);
     c.rate = c.rate ? c.rate * 0.7 + 0.3 / (now() - t0) : 1 / (now() - t0);

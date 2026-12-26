@@ -104,6 +104,14 @@ export function extras(W, H, { far = false, turned = false, tilted = false } = {
 
 // Live video cannot wait for every extra look, so it takes a few each time, in turn.
 // Looks that lately found something the whole picture missed come round more often.
+// ---------- fixed site settings, shared by both pages (same as the main decode.js) ----------
+export const DEFAULTS = { level: 0.40, fallbackLevel: 0.30, faintSec: 4, confirmSec: 1, ackSec: 0, nearPct: 25, veryNearPct: 50, looksPerSecondNeeded: 2 };
+export function settingsFrom(json) {
+  const s = { ...DEFAULTS };
+  if (json && typeof json === 'object') for (const k of Object.keys(DEFAULTS)) if (typeof json[k] === 'number' && isFinite(json[k])) s[k] = json[k];
+  return s;
+}
+
 export class Rota {
   constructor() { this.key = ''; }
   next(list, count) {

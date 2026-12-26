@@ -4,10 +4,10 @@
 //   cached copy as the offline fallback. This is why a change never has to be re-shipped to anyone.
 // - Big, content-named files (the runtime .wasm, model .bin parts, voices, sample, icons): cache-first, kept
 //   on the device. A new model gets a new filename, so it is fetched fresh; it is never served stale.
-const CACHE = 'shipwatch-v2';
+const CACHE = 'shipwatch-v3';
 const SHELL = [
   './', './index.html', './app.js', './detector.js', './decode.js', './engine.js', './worker.js', './tracker.js', './style.css',
-  './manifest.webmanifest', './icon-192.png', './icon-512.png', './sample.mp4',
+  './settings.json', './manifest.webmanifest', './icon-192.png', './icon-512.png', './sample.mp4',
   './vendor/ort.webgpu.min.mjs', './vendor/ort-wasm-simd-threaded.asyncify.mjs', './vendor/ort-wasm-simd-threaded.asyncify.wasm',
   './v2/', './v2/index.html', './v2/multi.js', './v2/detector.js', './v2/decode.js', './v2/engine.js', './v2/worker.js', './v2/tracker.js', './v2/style.css', './v2/manifest.webmanifest',
   './models/models.json',
@@ -20,7 +20,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== 'shipwatch-models').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
