@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>Shipwatch</title>
 <meta name="claude:search" content="A ship detector that runs on the viewer's own device. Open a photo or video, or try the sample drone clip, and it boxes every ship and boat, shows a probability score and lists each capture. The detection model can be switched.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css"><link rel="modulepreload" href="detector.js"><link rel="modulepreload" href="decode.js"><link rel="modulepreload" href="vendor/ort.webgpu.min.mjs"></head><body>
+<link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0d2833"><link rel="apple-touch-icon" href="icon-192.png"><link rel="modulepreload" href="detector.js"><link rel="modulepreload" href="decode.js"><link rel="modulepreload" href="vendor/ort.webgpu.min.mjs"></head><body>
 <header><h1>Shipwatch</h1><p id="state" role="status">Loading the ship model…</p></header>
 <main>
 <section id="watch">
@@ -45,4 +45,4 @@
     <p id="mail-note"></p></details>
 </aside>
 <section id="log"><h2>Captured</h2><p id="none">Nothing found yet.</p><ol id="list"></ol></section>
-</main><footer>Sample clip: MOBDrone, CC BY 4.0. A person must check every alert.</footer><script type="module" src="app.js"></script></body></html>
+</main><footer>Sample clip: MOBDrone, CC BY 4.0. A person must check every alert.</footer><script type="module" src="app.js"></script><script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script></body></html>
