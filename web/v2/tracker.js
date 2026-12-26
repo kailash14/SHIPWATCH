@@ -7,6 +7,8 @@ export const DEFAULTS = {
   growth: 1.4,       // level 2: ship looks this many times wider than when first confirmed
   ackSec: 120,       // level 3: nobody answered within this time, 0 is off
   lostSec: 3,        // stop following a ship not seen for this long
+  weigh: null,       // (box, none) => score: weighs in the second look. Then nothing is announced before that look
+  min: 0.3,          // the score needed, when weighing
   rememberSec: 10,   // but if it shows up again in the same place within this time, it is not news
 };
 
@@ -81,13 +83,15 @@ export class Tracker {
         const k = t.looks.length > 1 ? 0.6 : 1, m = (a, c) => a + k * (c / dt - a);
         t.vx = m(t.vx, b.x + b.w / 2 - t.box.x - t.box.w / 2); t.vy = m(t.vy, b.y + b.h / 2 - t.box.y - t.box.h / 2);
       }
-      b.track = t; t.box = b; t.seen = now; t.looks.push(1); t.sure.push(b.faint ? 0 : 1); t.widths.push(b.w);
+      b.track = t; t.box = b; t.seen = now; this.judge(t, b); t.widths.push(b.w);
       if (b.score > t.best) t.best = b.score;
     }
     for (const t of this.tracks) if (!used.has(t) && wasLookedAt(t.guess, done, left)) { t.looks.push(0); t.sure.push(0); }
-    for (const b of free)
-      this.tracks.push(b.track = { id: this.next++, vx: 0, vy: 0, ship: 0, boat: 0, asked: 0, box: b, first: now, seen: now, best: b.score,
-        looks: [1], sure: [b.faint ? 0 : 1], widths: [b.w], level: 0, base: 0, told: 0, acked: false });
+    for (const b of free) {
+      const t = b.track = { id: this.next++, vx: 0, vy: 0, ship: 0, boat: 0, none: 0, asked: 0, box: b, first: now, seen: now,
+        looks: [], sure: [], widths: [b.w], level: 0, base: 0, told: 0, acked: false };
+      this.judge(t, b); t.best = b.score; this.tracks.push(t);
+    }
     const here = (t) => now - t.seen <= r.lostSec || t.looks.at(-1) || t.looks.at(-2); // slow devices look less than once a second
     this.past = this.past.concat(this.tracks.filter((t) => t.level && !here(t))).filter((t) => now - t.seen <= r.rememberSec);
     this.tracks = this.tracks.filter(here);
@@ -100,7 +104,7 @@ export class Tracker {
       if (!t.level) {
         const clear = now - t.first >= r.confirmSec && t.looks.length >= 3 && share(t.sure) >= 0.6;
         const steady = r.faintSec && now - t.first >= r.faintSec && t.looks.length >= 4 && share(t.looks) >= 0.7;
-        if (!clear && !steady) continue;
+        if ((!clear && !steady) || (r.weigh && (!t.asked || !t.looks.at(-1)))) continue;
         const known = this.known(t, now);
         if (known) { // the same ship under a new box: carry on quietly
           t.level = known.level; t.base = known.base; t.told = known.told; t.acked = known.acked; t.counted = known.counted;
@@ -112,12 +116,19 @@ export class Tracker {
         this.raise(t, level, why, clock, alerts);
       } else {
         const [level, why] = this.grade(pct, wide / t.base);
-        if (level > t.level) this.raise(t, level, why, clock, alerts);
+        if (level > t.level && t.looks.at(-1)) this.raise(t, level, why, clock, alerts);
       }
     }
     return alerts;
   }
 
+  // Does this look count as seeing a vessel, and as a clear one?
+  judge(t, b) {
+    const r = this.rules;
+    if (!r.weigh) { t.looks.push(1); t.sure.push(b.faint ? 0 : 1); return; }
+    b.raw ??= b.score; b.score = r.weigh(b, t.asked ? t.none / t.asked : undefined);
+    t.looks.push(b.score >= r.min / 2 ? 1 : 0); t.sure.push(b.score >= r.min ? 1 : 0);
+  }
   // Is this new box a ship that was announced already? Either it was lost a moment ago at this spot,
   // or this box is just a part of it (or the whole of what was only a part).
   known(t, now) {
@@ -130,7 +141,7 @@ export class Tracker {
     return { ...t.box, track: undefined, x: t.box.x + t.vx * dt, y: t.box.y + t.vy * dt };
   }
   // Every look adds a vote, so one odd frame cannot turn a boat into a ship
-  vote(t, ship, boat) { t.ship += ship; t.boat += boat; t.asked++; }
+  vote(t, ship, boat, none = 0) { t.ship += ship; t.boat += boat; t.none += none; t.asked++; }
   // Say "Ship" or "Boat" only on clear proof. A far-off or half-seen one is a "Vessel".
   static kind(t) { return Tracker.name(t.ship, t.boat, t.asked); }
   static name(ship, boat, looks = 1) {

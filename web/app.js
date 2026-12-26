@@ -1,5 +1,6 @@
 import { Engine, within } from './engine.js';
 import { Tracker } from './tracker.js';
+import { weigh } from './decode.js';
 
 const $ = (id) => document.getElementById(id);
 const view = $('view'), pen = view.getContext('2d');
@@ -30,7 +31,8 @@ for (const f of FIELDS) {
   });
 }
 function apply() {
-  $('min-out').value = `${$('min').value}%`;
+  $('min-out').value = `${$('min').value}%`; tracker.rules.min = $('min').value / 100;
+  tracker.rules.faintSec = $('faint').checked ? 4 : 0;
   for (const f of ['confirmSec', 'ackSec', 'nearPct', 'veryNearPct']) {
     const v = parseFloat($(f).value);
     if (v >= 0) tracker.rules[f] = v;
@@ -72,7 +74,7 @@ async function loadModel(processorOnly = !graphics) {
   try {
     const e = await Engine.start(spec, { processorOnly, progress: (n) => { if (mine === loading) $('bar').value = Math.min(1, n / spec.bytes); } });
     if (mine !== loading) return e.end();
-    engine = e; $('bar').hidden = true;
+    engine = e; e.weights = spec.weigh; $('bar').hidden = true;
     say(source ? (held ? 'Paused' : 'Watching') : 'Ready'); $('speed').textContent = `Runs on this device's ${e.device}`;
     e.naming = e.loadKind(book.kind).catch(() => {}).then(() => e.forget([...book.models, book.kind].flatMap((m) => m.files)));
     recheck();
@@ -232,9 +234,10 @@ async function loop(mine) {
     try {
       const seen = await check(e, W, H, { budget: BUDGET, tilted: $('tilted').checked, faint: $('faint').checked });
       if (stale()) continue;
+      const w = e.names && e.weights; tracker.rules.weigh = w ? (b, none) => weigh(w, b, none) : null;
       const found = tracker.update(seen.boxes, W, at, { clock: now(), done: seen.done, left: seen.left });
       if (e.names) { // Ship or boat? Three looks for each new one, then a fresh look now and then
-        const some = tracker.tracks.filter((t) => t.seen === at && (t.level || t.sure.includes(1)) && (t.asked < 3 || t.looks.length >= 10 && (t.skip = (t.skip || 0) + 1) % 15 === 0)).sort((p, q) => p.asked - q.asked).slice(0, 4);
+        const some = tracker.tracks.filter((t) => t.seen === at && (w || t.level || t.sure.includes(1)) && (t.asked < 3 || t.looks.length >= 10 && (t.skip = (t.skip || 0) + 1) % 15 === 0)).sort((p, q) => p.asked - q.asked || (q.box.raw || 0) - (p.box.raw || 0)).slice(0, w ? 8 : 4);
         const ask = [...new Set([...found.map((a) => a.track).filter((t) => !t.asked), ...some])];
         const votes = ask.length ? await within(LIMIT, e.kind(ask.map((t) => t.box)), 'The ship or boat check took too long.') : [];
         if (stale()) continue;
@@ -246,7 +249,7 @@ async function loop(mine) {
       if (file) {
         for (const t of tracker.tracks) {
           if (!t.path) { t.path = []; story.push(t); }
-          if (t.seen === at) { const { x, y, w, h, score } = t.box; t.path.push({ at, x, y, w, h, score }); }
+          if (t.seen === at && t.looks.at(-1)) { const { x, y, w, h, score } = t.box; t.path.push({ at, x, y, w, h, score }); }
           if (t.sure.at(-1)) t.clear = true;
         }
         for (const a of found) { a.at = at; a.kind = Tracker.kind(a.track); a.photo = snap(a, buffer, W, H); due.push(a); }
@@ -268,9 +271,9 @@ function pace(v, rate) { // how fast the scout may run and still be checked ofte
 }
 const LIMIT = 30; // seconds for one check; a photo gets three times as long
 async function check(e, W, H, { budget = 0, tilted, faint }) { // faint: also keep an eye on anything half as sure
-  const sure = $('min').value / 100, limit = budget ? LIMIT : 3 * LIMIT;
+  const w = e.weights, sure = w ? w.clear : $('min').value / 100, limit = budget ? LIMIT : 3 * LIMIT;
   try {
-    return await within(limit, e.look(await createImageBitmap(buffer), W, H, { sure, faint: faint ? sure / 2 : 0, budget, far: true, turned: $('turned').checked, tilted }),
+    return await within(limit, e.look(await createImageBitmap(buffer), W, H, { sure, faint: w ? w.floor : faint ? sure / 2 : 0, budget, far: true, turned: $('turned').checked, tilted }),
       `The check took over ${limit} seconds, so it was stopped. Choose a smaller model, then open the photo or video again.`);
   } catch (err) { if (e !== engine) throw err; loadModel(true); throw err.late ? err : new Error(`Detection stopped working: ${err.message} Open the photo or video again.`); }
 }
@@ -288,12 +291,13 @@ async function look() { // one photo: check it thoroughly, straight away
   const turn = ++looking, [W, H] = grab(pic, pic.naturalWidth, pic.naturalHeight, 2560), stale = () => e !== engine || turn !== looking || pic !== source?.still;
   say('Checking the photo…'); hideAlert(); waiting = [];
   try {
-    const { boxes } = await check(e, W, H, { tilted: true });
+    let { boxes } = await check(e, W, H, { tilted: true });
     if (stale()) return;
     await e.naming;
     const names = e.names && boxes.length ? await e.kind(boxes) : [];
     if (stale()) return;
-    boxes.forEach((b, i) => { b.kind = names[i] ? Tracker.name(...names[i]) : 'Vessel'; });
+    boxes.forEach((b, i) => { b.kind = names[i] ? Tracker.name(names[i][0], names[i][1]) : 'Vessel'; });
+    if (e.weights && names.length) { boxes.forEach((b, i) => { b.raw = b.score; }); boxes.forEach((b, i) => { b.score = weigh(e.weights, b, names[i][2]); }); boxes = boxes.filter((b) => b.score >= $('min').value / 100); }
     drawAll(buffer, W, H, boxes);
     if (!boxes.length) return say('No ship or boat found');
     const big = boxes.reduce((a, b) => (b.w > a.w ? b : a));
