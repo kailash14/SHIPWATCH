@@ -104,6 +104,28 @@ export function extras(W, H, { far = false, turned = false, tilted = false } = {
 
 // Live video cannot wait for every extra look, so it takes a few each time, in turn.
 // Looks that lately found something the whole picture missed come round more often.
+// ---------- fixed site settings, shared by both pages ----------
+// The numbers come from settings.json; if it is missing or broken these are used. Nothing here is shown on screen.
+export const DEFAULTS = { level: 0.40, fallbackLevel: 0.30, faintSec: 4, confirmSec: 1, ackSec: 0, nearPct: 25, veryNearPct: 50, looksPerSecondNeeded: 2 };
+export function settingsFrom(json) {
+  const s = { ...DEFAULTS };
+  if (json && typeof json === 'object') for (const k of Object.keys(DEFAULTS)) if (typeof json[k] === 'number' && isFinite(json[k])) s[k] = json[k];
+  return s;
+}
+// Old versions saved a model, a level and look switches. Keep only the operator's own conveniences; never the rest.
+const SAVED_OK = ['sound', 'mail1', 'mail2', 'mail3'];
+export function keepSaved(old) {
+  const o = {};
+  if (old && typeof old === 'object') for (const k of SAVED_OK) if (k in old) o[k] = old[k];
+  return o;
+}
+
+// How many of the extra windows to run this look. With a graphics chip (budget 0) it is every one, so no
+// window is ever left for later. On the processor, as many as the time budget allows, at least one every second time.
+export function owedWindows(listLen, budget, pass, prev = 0) {
+  return Math.min(listLen, budget ? (prev % 1) + Math.max(0.5, budget / pass - 1) : listLen);
+}
+
 export class Rota {
   constructor() { this.key = ''; }
   next(list, count) {

@@ -1,6 +1,6 @@
 // Runs the models. Used inside worker.js, so the page stays smooth; also works straight in the page.
 import * as ort from './vendor/ort.webgpu.min.mjs';
-import { fit, recognise, decode, tables, namesIn, extras, Rota, cutOff, tidy, merge } from './decode.js';
+import { fit, recognise, decode, tables, namesIn, extras, Rota, owedWindows, cutOff, tidy, merge } from './decode.js';
 
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
@@ -139,7 +139,7 @@ export class ShipDetector {
     const whole = tidy(await this.run({ x: 0, y: 0, w: W, h: H }, min), W, H), took = performance.now() - t0;
     this.pass = this.pass ? this.pass * 0.8 + took * 0.2 : took;
     const list = extras(W, H, which);
-    this.owed = Math.min(list.length, budget ? (this.owed || 0) % 1 + Math.max(0.5, budget / this.pass - 1) : list.length);
+    this.owed = owedWindows(list.length, budget, this.pass, this.owed || 0);
     let extra = [];
     const chosen = this.rota.next(list, Math.floor(this.owed));
     for (const i of chosen) {

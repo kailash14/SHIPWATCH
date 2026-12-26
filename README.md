@@ -30,19 +30,38 @@ Open the link once with internet, then install it: in Chrome or Edge press the i
 
 For a fully offline machine that never goes online, use the downloaded copy with `serve.py` instead (see above).
 
-## Change the model
+## Always on (control room)
 
-- **Try one:** press **Try a model file** in the app and pick an `.onnx` file. It is used until you close the page.
-- **Keep one:** run this once, then reload the page. No code has to change.
+The app is built to run by itself, 24 hours a day, with nobody choosing settings:
 
-```
-pip install onnx onnxruntime
-python tools/add_model.py new_model.onnx --name "Drone 2" --start
-```
+- It picks the **best model** on its own — the Sea model where there is a graphics chip, and a lighter one (Drone, or Fast on a phone) where there is not.
+- **All checks always run:** the whole picture, the six zoomed-in windows for small, distant ships, the second check, and the faint-ship rule. The sideways and tilted looks are never used (they raised false alarms in testing without finding much more).
+- There are **no detection switches** on screen. The only controls are: open a file, camera, pause, stop, test the voice, the siren on or off, and the email lists (under **Site set-up**).
+- It keeps the screen awake, reconnects a lost camera by itself, and restarts after an error without a click.
 
-`--start` makes the app open with it. `--id drone` replaces the weights of a model that is already there. `--list` and `--remove` do what they say.
-YOLOX, YOLOv8 to v12, YOLOv10, YOLO26 and RF-DETR files are understood. YOLOX, YOLOv8 and RF-DETR were tried with real files; the others only with made-up answers.
-`web/models/models.json` holds the list, and which model opens first on a computer or a phone. Check the licence of a new model: Ultralytics YOLO needs a paid one for closed products.
+### The engineer's settings
+
+Fixed values live in **`web/settings.json`**, read at start and never shown on screen. If the file is missing or broken, the same values built into the code are used.
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `level` | score needed for the Sea model, after its second check | 0.40 |
+| `fallbackLevel` | score needed for the fallback models (no second check) | 0.30 |
+| `faintSec` | a faint ship must keep showing up for this long | 4 |
+| `confirmSec` | a ship is seen this long before anyone is told | 1 |
+| `ackSec` | escalate if nobody answers in this time; 0 is off | 0 |
+| `nearPct` / `veryNearPct` | level 2 / level 3 at this % of the picture width | 25 / 50 |
+| `looksPerSecondNeeded` | below this, on live video, it warns the computer is too slow | 2 |
+
+### The status line
+
+One line, always visible, tells the operator the truth about the computer:
+
+- **"Watching. All checks on."** — graphics chip, keeping up.
+- **"This computer is too slow for all checks. Ships may be missed."** — graphics chip, but under `looksPerSecondNeeded` for 30 seconds on live video. Every check still runs.
+- **"Reduced mode: no graphics chip. Small and distant ships may be missed."** — no graphics chip; the lighter model is used. If the graphics chip fails while running, it drops to this, sounds the alarm once, and tries the chip again every 60 seconds.
+
+A model is still added or replaced with `python tools/add_model.py <file.onnx>` (`--list`, `--remove`, `--id` to replace weights); `web/models/models.json` holds the list and which model opens first. It can read YOLOX, YOLOv8–v12, YOLOv10, YOLO26 and RF-DETR files. This is a proof of concept: it can miss ships and raise false alarms, so a person must check every alert.
 
 ## Alert levels
 
@@ -50,9 +69,9 @@ YOLOX, YOLOv8 to v12, YOLOv10, YOLO26 and RF-DETR files are understood. YOLOX, Y
 | --- | --- |
 | 1 | A ship or boat is seen for 1 second, or a faint one stays for about 4 seconds |
 | 2 | It fills 25% of the picture width, or looks 1.4 times wider than at first |
-| 3 | It fills 50% of the width, or nobody answers in time (off unless you set a time) |
+| 3 | It fills 50% of the width, or nobody answers in time (off unless `ackSec` is set) |
 
-All values can be changed in Settings. The probability says how sure the model is, not how dangerous the ship is.
+These are the `settings.json` values above, set by the engineer, not on screen. The probability says how sure the model is, not how dangerous the ship is.
 
 ## Model comparison
 

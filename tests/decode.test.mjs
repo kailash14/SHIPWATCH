@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { recognise, decode, tables, namesIn, extras, Rota, cellsOf, fit, weigh, merge } from '../web/decode.js';
+import { recognise, decode, tables, namesIn, extras, Rota, cellsOf, fit, weigh, merge, owedWindows } from '../web/decode.js';
 
 const near = (got, want) => { assert.equal(got.length, 1); for (const k in want) assert.ok(Math.abs(got[0][k] - want[k]) < 0.01, `${k}: ${got[0][k]}, not ${want[k]}`); };
 const boat = { cx: 100, cy: 60, w: 40, h: 20, score: 0.8 };
@@ -66,4 +66,18 @@ test('the second look raises a likely boat, lowers a buoy, and never raises a pi
   assert.equal(weigh(w, { ...b, part: true }, 0.02), 0.4);
   const [ship, boat] = merge([{ x: 0, y: 0, w: 400, h: 200, score: 0.9 }, { x: 50, y: 50, w: 30, h: 20, score: 0.5 }], [], 0.4);
   assert.deepEqual([ship.part, boat.part], [false, true]);
+});
+
+test('the extra looks are exactly the six zoomed-in windows, never sideways or tilted', () => {
+  const f = extras(1000, 600, { far: true });
+  assert.equal(f.length, 6);
+  assert.ok(f.every((p) => !p.tilt), 'no window is tilted');
+  // the sideways and tilted looks still exist (kept for the tests), the app just never asks for them
+  assert.ok(extras(1000, 600, { far: true, turned: true }).some((p) => p.tilt === 90));
+  assert.ok(extras(1000, 600, { tilted: true }).some((p) => p.tilt === 20));
+});
+test('with a graphics chip (budget 0) every window runs; none is left for later', () => {
+  assert.equal(owedWindows(6, 0, 50, 0.4), 6);
+  assert.equal(Math.floor(owedWindows(6, 0, 999, 0)), 6);
+  assert.ok(owedWindows(6, 150, 400, 0) < 6); // a slow processor takes the windows in turns
 });

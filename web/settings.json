@@ -1,0 +1,10 @@
+{
+  "level": 0.40,
+  "fallbackLevel": 0.30,
+  "faintSec": 4,
+  "confirmSec": 1,
+  "ackSec": 0,
+  "nearPct": 25,
+  "veryNearPct": 50,
+  "looksPerSecondNeeded": 2
+}
