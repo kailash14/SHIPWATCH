@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { recognise, decode, tables, namesIn, extras, Rota, cellsOf } from '../web/decode.js';
+import { recognise, decode, tables, namesIn, extras, Rota, cellsOf, fit, weigh, merge } from '../web/decode.js';
 
 const near = (got, want) => { assert.equal(got.length, 1); for (const k in want) assert.ok(Math.abs(got[0][k] - want[k]) < 0.01, `${k}: ${got[0][k]}, not ${want[k]}`); };
 const boat = { cx: 100, cy: 60, w: 40, h: 20, score: 0.8 };
@@ -55,4 +55,15 @@ test('every model in the list has all its files, and the ones to open first exis
     assert.equal(m.files.reduce((n, f) => n + statSync(at(f)).size, 0), m.bytes, m.id);
   }
   for (const k of ['start', 'startWithoutGraphics', 'startPhoneWithoutGraphics']) assert.ok(book.models.some((m) => m.id === book[k]), k);
+});
+test('RF-DETR sees the picture stretched, the others see it whole', () => {
+  assert.deepEqual(fit('detr', 576, 1152, 576), [0.5, 1]);
+  assert.deepEqual(fit('yolox', 640, 1280, 640), [0.5, 0.5]);
+});
+test('the second look raises a likely boat, lowers a buoy, and never raises a piece of a bigger ship', () => {
+  const w = { score: 1.453, none: -0.75, sureNone: -0.528, base: -0.546 }, b = { score: 0.4 };
+  assert.ok(weigh(w, b, 0.02) > 0.8); assert.ok(weigh(w, b, 0.97) < 0.1);
+  assert.equal(weigh(w, { ...b, part: true }, 0.02), 0.4);
+  const [ship, boat] = merge([{ x: 0, y: 0, w: 400, h: 200, score: 0.9 }, { x: 50, y: 50, w: 30, h: 20, score: 0.5 }], [], 0.4);
+  assert.deepEqual([ship.part, boat.part], [false, true]);
 });

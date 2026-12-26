@@ -1,6 +1,6 @@
 // Runs the models. Used inside worker.js, so the page stays smooth; also works straight in the page.
 import * as ort from './vendor/ort.webgpu.min.mjs';
-import { recognise, decode, tables, namesIn, extras, Rota, cutOff, tidy, merge } from './decode.js';
+import { fit, recognise, decode, tables, namesIn, extras, Rota, cutOff, tidy, merge } from './decode.js';
 
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
@@ -112,9 +112,9 @@ export class ShipDetector {
   // tilt: turn it by this many degrees first, then turn the answers back
   async run(p, min) {
     const a = ((p.tilt || 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a), ac = Math.abs(cos), as = Math.abs(sin);
-    const tw = p.w * ac + p.h * as, th = p.w * as + p.h * ac, n = this.size, r = Math.min(n / tw, n / th), c = this.sheet, N = n * n, data = this.numbers;
+    const tw = p.w * ac + p.h * as, th = p.w * as + p.h * ac, n = this.size, [rx, ry] = fit(this.how.family, n, tw, th), c = this.sheet, N = n * n, data = this.numbers;
     c.fillStyle = 'rgb(114,114,114)'; c.fillRect(0, 0, n, n); c.imageSmoothingQuality = 'high';
-    c.setTransform(r * cos, r * sin, -r * sin, r * cos, (tw * r) / 2, (th * r) / 2);
+    c.setTransform(rx * cos, ry * sin, -rx * sin, ry * cos, (tw * rx) / 2, (th * ry) / 2);
     c.drawImage(this.frame.canvas, p.x, p.y, p.w, p.h, -p.w / 2, -p.h / 2, p.w, p.h);
     c.setTransform(1, 0, 0, 1, 0, 0);
     const px = c.getImageData(0, 0, n, n).data;
@@ -122,7 +122,7 @@ export class ShipDetector {
     const out = await this.ask(), found = decode(this.how, out.map((t) => t.data), n, min);
     for (const t of out) t.dispose();
     return found.map((f) => {
-      const bw = f.w / r, bh = f.h / r, dx = f.cx / r - tw / 2, dy = f.cy / r - th / 2, w = bw * ac + bh * as, h = bw * as + bh * ac;
+      const bw = f.w / rx, bh = f.h / ry, dx = f.cx / rx - tw / 2, dy = f.cy / ry - th / 2, w = bw * ac + bh * as, h = bw * as + bh * ac;
       return { x: dx * cos + dy * sin + p.w / 2 - w / 2 + p.x, y: dy * cos - dx * sin + p.h / 2 - h / 2 + p.y, w, h, score: f.score };
     });
   }

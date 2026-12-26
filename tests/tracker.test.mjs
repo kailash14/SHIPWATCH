@@ -106,3 +106,15 @@ test('a ship in a window left for later is not counted as missed', () => {
   assert.equal(run({ left }), 1);
   assert.equal(run({}), 0);
 });
+
+test('the second look keeps a buoy quiet, lets a boat through, and nothing is said before it', () => {
+  const run = (none) => {
+    const t = new Tracker({ min: 0.3, weigh: (b, n = 0.3) => (n > 0.8 ? 0.05 : (b.raw ?? b.score)) }), got = [];
+    for (let i = 0; i < 14; i++) {
+      got.push(...t.update([{ x: 100, y: 100, w: 60, h: 30, score: 0.6 }], 1000, i / 2));
+      if (none !== null && i > 5) for (const k of t.tracks) t.vote(k, 0, 1 - none, none);
+    }
+    return got.length;
+  };
+  assert.equal(run(0.95), 0); assert.equal(run(0.1), 1); assert.equal(run(null), 0);
+});

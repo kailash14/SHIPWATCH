@@ -129,6 +129,9 @@ export function tidy(list, W, H) {
   return list.filter((b) => b.w > 1 && b.h > 1).sort((p, q) => q.score - p.score);
 }
 
+// RF-DETR is meant to see the picture stretched to its square; the others see it whole, with grey bars
+export const fit = (family, size, w, h) => (family === 'detr' ? [size / w, size / h] : Array(2).fill(Math.min(size / w, size / h)));
+
 // Every ship the whole-picture look found stays, even a big one behind a small one.
 // The zoomed and turned looks only add ships that are not already boxed.
 export function merge(whole, extra, sure = 0) {
@@ -140,5 +143,14 @@ export function merge(whole, extra, sure = 0) {
   for (const b of extra) if (b.score >= sure && !keep.some((k) => same(k, b) || inside(k, b))) keep.push(b);
   for (const b of [...whole, ...extra]) // faint ones last, so they can never hide a clear one
     if (b.score < sure && !keep.some((k) => same(k, b) || inside(k, b))) keep.push(Object.assign(b, { faint: true }));
+  for (const b of keep) b.part = keep.some((k) => k !== b && k.score >= sure && k.w * k.h > 3 * b.w * b.h && both(k, b) > 0.85 * b.w * b.h); // a lifeboat, or a piece of a bigger ship
   return keep;
+}
+
+// A second opinion on a box: the model's own score weighed with how sure the second look is that this is no vessel (none, 0 to 1).
+// t: the weights, from models.json. They were fitted on photos kept out of training
+export function weigh(t, b, none = 0.3) {
+  const lo = (p) => { const q = Math.min(0.9999, Math.max(0.0001, p)); return Math.log(q / (1 - q)); }, n = lo(none), raw = b.raw ?? b.score;
+  const s = 1 / (1 + Math.exp(-(t.score * lo(raw) + t.none * n + t.sureNone * Math.max(0, n - 1.5) + t.base)));
+  return b.part ? Math.min(s, raw) : s;
 }

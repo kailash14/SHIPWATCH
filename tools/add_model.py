@@ -175,6 +175,8 @@ def main():
     entry = {"id": ident, "name": a.name or (old or {}).get("name") or ident, "note": a.note if a.note is not None else (old or {}).get("note", ""),
              "ship": ship, "bytes": len(data), "files": files}
     if old:
+        if "weigh" in old:  # how the second check is weighed in; without it that check only names ships and boats
+            entry["weigh"] = old["weigh"]
         clear(old["files"], files)
         book["models"][book["models"].index(old)] = entry
     else:

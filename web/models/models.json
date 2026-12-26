@@ -3,26 +3,35 @@
   "startWithoutGraphics": "drone",
   "startPhoneWithoutGraphics": "tiny",
   "kind": {
-    "bytes": 10628365,
+    "bytes": 27558062,
     "files": [
-      "kind-80bb36a8.0.bin"
+      "second-b68887e7.0.bin",
+      "second-b68887e7.1.bin"
     ]
   },
   "models": [
     {
       "id": "sea",
       "name": "Best",
-      "note": "Sea and coastal model (RF-DETR). Finds the most ships and boats, near or far, from shore, deck or drone. Needs a graphics chip.",
+      "note": "Sea and coastal model, version 2 (26 December 2026). Finds the most ships and boats, near or far, from shore, deck or drone. A second check quiets false alarms. Needs a graphics chip.",
       "ship": [
         0
       ],
-      "bytes": 61837436,
+      "bytes": 61720344,
       "files": [
-        "sea-1d56dca6.0.bin",
-        "sea-1d56dca6.1.bin",
-        "sea-1d56dca6.2.bin",
-        "sea-1d56dca6.3.bin"
-      ]
+        "sea-73698e8f.0.bin",
+        "sea-73698e8f.1.bin",
+        "sea-73698e8f.2.bin",
+        "sea-73698e8f.3.bin"
+      ],
+      "weigh": {
+        "clear": 0.4,
+        "floor": 0.15,
+        "score": 1.453,
+        "none": -0.75,
+        "sureNone": -0.528,
+        "base": -0.546
+      }
     },
     {
       "id": "drone",
